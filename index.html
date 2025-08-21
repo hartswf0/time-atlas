@@ -1,0 +1,1823 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Spine+Ribs — Two‑Channel Editor (Export + Link Labels + PDF)</title>
+<style>
+  :root{
+    --bg:#ffffff; --fg:#111; --muted:#666; --line:#e3e7ee; --ink:#000;
+    --card:#f9fbfd; --chip:#eef3f8; --accent:#0a7; --danger:#c81e1e; --ok:#0a7; --warn:#a76b00;
+    --shadow:0 6px 18px rgba(0,0,0,.08);
+    --side-w:320px;
+    --type-reading:#2563eb; --type-assignment:#b45309; --type-deadline:#ef4444; --type-holiday:#059669; --type-task:#7c3aed; --type-discussion:#0ea5e9; --type-artifact:#fb7185; --type-video:#ef7d00; --type-audio:#0db3a4; --type-observation:#8b5cf6;
+  }
+
+  [data-theme="night"]{ --bg:#0b0c10; --fg:#e7e7e7; --muted:#a8b0ba; --line:#202835; --card:#121823; --chip:#0f141e; --shadow:0 6px 16px rgba(0,0,0,.35) }
+  [data-theme="minimal"]{ --bg:#fff; --fg:#111; --muted:#444; --line:#ddd; --card:#fff; --chip:#f6f6f6; --shadow:none }
+  [data-theme="newspaper"]{ --bg:#fffef6; --fg:#111; --muted:#5a5548; --line:#e7e1cc; --card:#fffaf0; --chip:#f6efd6 }
+
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{font:14px/1.4 system-ui,-apple-system,Segoe UI,Roboto,Inter,Arial,sans-serif;background:var(--bg);color:var(--fg)}
+  header{position:sticky;top:0;z-index:30;display:flex;gap:8px;align-items:center;padding:8px;border-bottom:1px solid var(--line);background:var(--bg)}
+  button,select,input{padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg)}
+  button{cursor:pointer}
+  button.primary{background:var(--chip)}
+  .tag{border:1px solid var(--line);border-radius:6px;padding:2px 8px;font-size:12px;color:var(--muted);background:var(--bg)}
+
+  #stage{position:relative;height:calc(100vh - 56px);overflow:auto}
+  .board{max-width:1200px;margin:0 auto;position:relative}
+  .rib{position:relative;display:grid;grid-template-columns:1fr 140px 1fr;align-items:stretch;min-height:110px;border-bottom:1px solid var(--line);z-index:3}
+  .ribHead{position:absolute;left:50%;transform:translateX(-50%);top:6px;font-size:12px;color:var(--muted)}
+  .lane{padding:12px}
+  .lane.left{border-right:1px solid var(--line)}
+  .lane.right{border-left:1px solid var(--line)}
+  .spine{display:flex;align-items:center;justify-content:center;gap:6px;position:relative;z-index:6}
+  .spine .addHere{font-size:12px;position:relative;z-index:7}
+
+  .event{display:grid;grid-template-columns:56px 1fr;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;box-shadow:var(--shadow);margin:8px 0;cursor:grab;position:relative}
+  .event .thumb{width:56px;height:56px;border-radius:8px;background:#d7dee8;object-fit:cover;border:1px solid var(--line)}
+  .event .thumb.glyph{display:flex;align-items:center;justify-content:center;font-size:28px;line-height:1;background:var(--chip)}
+  .event.selected{outline:2px solid var(--accent)}
+  .event .title{font-weight:700}
+  .event .meta{color:var(--muted);font-size:12px}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--chip);border-radius:999px;padding:2px 8px;font-size:12px}
+  .chip.dot::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%}
+  .chip.reading.dot::before{background:var(--type-reading)}
+  .chip.assignment.dot::before{background:var(--type-assignment)}
+  .chip.deadline.dot::before{background:var(--type-deadline)}
+  .chip.holiday.dot::before{background:var(--type-holiday)}
+  .chip.task.dot::before{background:var(--type-task)}
+  .chip.discussion.dot::before{background:var(--type-discussion)}
+  .chip.artifact.dot::before{background:var(--type-artifact)}
+  .chip.video.dot::before{background:var(--type-video)}
+  .chip.audio.dot::before{background:var(--type-audio)}
+  .chip.observation.dot::before{background:var(--type-observation)}
+  .bar{height:6px;border-radius:4px;margin:2px 0}
+
+  /* Minimap */
+  .minimap{position:fixed; right:8px; top:68px; bottom:8px; width:120px; z-index:50;
+    border:1px solid var(--line); border-radius:10px; background:var(--card); box-shadow:var(--shadow); overflow:hidden}
+  .minimap .title{font-size:11px; color:var(--muted); padding:4px 6px; border-bottom:1px solid var(--line); background:var(--bg)}
+  .minimap .pane{position:relative; width:100%; height:calc(100% - 24px); background:linear-gradient(180deg, rgba(0,0,0,.02), transparent)}
+  .minimap .months{position:absolute; left:4px; top:0; bottom:0; width:100%; pointer-events:none}
+  .minimap .modules{position:absolute; inset:0; pointer-events:none}
+  .minimap .month{position:absolute; left:4px; right:4px; height:1px; background:var(--line)}
+  /* inside-pane labels (kept if needed) */
+  .minimap .monthLabel{position:absolute; right:6px; transform:translateY(-50%); font-size:10px; color:var(--muted); background:var(--bg); padding:0 3px}
+  /* outer month labels to the right of minimap */
+  .minimap .monthsOuter{position:absolute; left:100%; margin-left:8px; top:24px; bottom:0; width:auto; pointer-events:none}
+  .minimap .monthLabelOut{position:absolute; transform:translateY(-50%); font-size:11px; color:var(--muted); background:var(--bg); padding:0 4px; white-space:nowrap}
+  /* outer week labels to the left of minimap */
+  .minimap .weeksOuter{position:absolute; right:100%; margin-right:8px; top:24px; bottom:0; width:auto; pointer-events:none}
+  .minimap .weekLabelOut{position:absolute; transform:translateY(-50%); font-size:10px; color:var(--muted); background:var(--bg); padding:0 4px; white-space:nowrap}
+  .minimap .weekTick{position:absolute; left:-6px; width:6px; height:1px; background:var(--line)}
+  .minimap .ticks{position:absolute; inset:0}
+  .minimap .tick{position:absolute; left:6px; right:6px; height:2px; background:var(--chip); border-radius:2px}
+  /* per-event tiny markers for lanes */
+  .minimap .dots{position:absolute; inset:0}
+  .minimap .dot{position:absolute; width:4px; height:4px; border-radius:50%; box-shadow:0 0 0 1px var(--bg) inset}
+  .minimap .dotA{left:10px}
+  .minimap .dotB{right:10px}
+  /* module span stand-ins */
+  .minimap .modMini{position:absolute; left:calc(50% - 6px); width:12px; border-radius:6px; opacity:.25}
+  .minimap .viewport{position:absolute; left:2px; right:2px; border:2px solid var(--accent); border-radius:6px; background:rgba(0,0,0,.03); pointer-events:none}
+  /* session date labels outside */
+  .minimap .sessionsOuter{position:absolute; left:100%; margin-left:8px; top:24px; bottom:0; width:auto; pointer-events:none}
+  .minimap .sessionLabelOut{position:absolute; transform:translateY(-50%); font-size:10px; color:var(--muted); background:var(--bg); padding:0 4px; white-space:nowrap}
+  .bar.reading{background:linear-gradient(90deg,var(--type-reading),transparent)}
+  .bar.assignment{background:linear-gradient(90deg,var(--type-assignment),transparent)}
+  .bar.deadline{background:linear-gradient(90deg,var(--type-deadline),transparent)}
+  .bar.holiday{background:linear-gradient(90deg,var(--type-holiday),transparent)}
+  .bar.task{background:linear-gradient(90deg,var(--type-task),transparent)}
+  .bar.discussion{background:linear-gradient(90deg,var(--type-discussion),transparent)}
+  .bar.artifact{background:linear-gradient(90deg,var(--type-artifact),transparent)}
+  .bar.video{background:linear-gradient(90deg,var(--type-video),transparent)}
+  .bar.audio{background:linear-gradient(90deg,var(--type-audio),transparent)}
+  .bar.observation{background:linear-gradient(90deg,var(--type-observation),transparent)}
+
+  .toolbar{position:absolute;top:8px;right:8px;display:flex;gap:6px}
+  .toolbar button{padding:2px 6px;font-size:12px}
+
+  /* Week and Module labels */
+  .weekLabel{position:absolute;left:50%;transform:translate(-50%, -50%);top:0;font-weight:700;font-size:12px;color:var(--fg);background:color-mix(in srgb, var(--chip) 70%, transparent);border:1px solid var(--line);padding:2px 8px;border-radius:8px;z-index:5;pointer-events:none}
+  .moduleLabel{position:absolute;font-size:12px;color:var(--muted);background:var(--bg);border:1px solid var(--line);padding:4px 10px;border-radius:14px;z-index:4;box-shadow:var(--shadow)}
+
+  /* Inline rows between ribs */
+  .weekRow{display:flex;justify-content:center;align-items:center;padding:4px 0;position:relative}
+  .weekRow .pill{font-weight:700;font-size:12px;color:var(--fg);background:color-mix(in srgb, var(--chip) 70%, transparent);border:1px solid var(--line);padding:2px 10px;border-radius:999px}
+  .calendarRow{display:flex;justify-content:center;align-items:center;padding:4px 0}
+  .calendarRow .pill{font-size:12px;color:var(--muted);background:var(--bg);border:1px dashed var(--line);padding:2px 10px;border-radius:999px}
+
+  .statusbar{position:sticky;bottom:0;left:0;right:0;display:flex;gap:10px;align-items:center;padding:6px 8px;border-top:1px solid var(--line);background:var(--bg);color:var(--muted)}
+  .side{position:fixed;right:10px;top:64px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;width:var(--side-w);max-height:68vh;overflow:auto;transition:transform .2s ease, opacity .2s ease}
+  .side.hidden{transform:translateX(calc(100% + 16px)); opacity:.2; pointer-events:none}
+  .side h3{margin:.2rem 0;font-size:13px}
+  .side textarea{width:100%;min-height:120px;border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--bg);color:var(--fg)}
+  .filters{display:flex;gap:6px;flex-wrap:wrap}
+  .filters label{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:2px 8px}
+  .filters input{accent-color:var(--fg)}
+  a.link{color:inherit;text-decoration:underline}
+
+  /* (removed) floating side panel controls */
+
+  /* Module context menu */
+  .modCtx{position:fixed;z-index:100;background:var(--bg);border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow);padding:6px;min-width:160px}
+  .modCtx button{display:block;width:100%;text-align:left;margin:0;padding:6px 8px;border:none;background:transparent}
+  .modCtx button:hover{background:rgba(0,0,0,.06)}
+
+  /* Module span overlay constrained to spine */
+  .moduleSpan{position:absolute;left:0;top:0;width:24px;height:20px;border:1px dashed var(--line);background:rgba(0,0,0,.04);border-radius:12px;pointer-events:none;z-index:2}
+  .modTick{position:absolute;width:8px;height:8px;border-radius:50%;background:var(--muted);left:0;top:0;pointer-events:none;box-shadow:0 0 0 1px var(--bg) inset;z-index:2}
+  .event.inModule{outline:2px solid color-mix(in srgb, var(--accent) 60%, transparent); outline-offset:2px}
+  /* existing module side buttons will be positioned by renderer if present */
+
+  /* Floating Inspector */
+  .inspector{position:fixed;left:16px;bottom:16px;z-index:40;background:var(--bg);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:10px;display:none;min-width:400px}
+  .inspector h4{margin:0 0 6px 0}
+  .inspector .grid{display:grid;grid-template-columns:110px 1fr;gap:6px;align-items:center}
+  .inspector input,.inspector textarea,.inspector select{width:100%}
+  .inspector .row{margin-top:6px;display:flex;gap:6px}
+  .valid{color:var(--ok)} .invalid{color:var(--danger)} .warn{color:var(--warn)}
+
+  /* Print helpers for side selection */
+  .hide{display:none!important}
+  @media print{
+    header,.statusbar,.side,.inspector{display:none}
+    .board{max-width:none}
+    .event{break-inside:avoid}
+    .onlyA .lane.right, .onlyA .spine button:nth-child(2){display:none!important}
+    .onlyB .lane.left, .onlyB .spine button:nth-child(1){display:none!important}
+    html, body, #stage{height:auto!important; overflow:visible!important}
+    #stage{position:static}
+  }
+
+  /* Context menu */
+  .ctxMenu{position:fixed;z-index:1000;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow);padding:6px;min-width:180px;display:none}
+  .ctxMenu button{display:block;width:100%;text-align:left;border:none;background:none;padding:6px 8px;border-radius:6px}
+  .ctxMenu button:hover{background:var(--chip)}
+  /* Strike/hidden visuals */
+  .event.strike{opacity:.7}
+  .event.strike .title,
+  .event.strike .meta,
+  .event.strike .row,
+  .event.strike .chip{ text-decoration: line-through; }
+  .event.hidden{opacity:.35}
+  @media print{ .event.hidden{ display:none!important } }
+  /* Optional global hide for struck events (toggled by setting) */
+  body.hide-struck .event.strike{ display:none!important }
+</style>
+</head>
+<body>
+<header>
+  <button id="addA" class="primary">+ A</button>
+  <button id="addB" class="primary">+ B</button>
+  <select id="typeSel" title="Type">
+    <option value="reading">Reading</option>
+    <option value="assignment">Assignment</option>
+    <option value="deadline">Deadline</option>
+    <option value="holiday">Holiday</option>
+    <option value="task">Task</option>
+    <option value="discussion">Discussion</option>
+    <option value="artifact">Artifact</option>
+    <option value="video">Video</option>
+    <option value="audio">Audio</option>
+    <option value="observation">Second-order observation</option>
+  </select>
+  <select id="themeSel" title="Theme">
+    <option value="classic">Classic</option>
+    <option value="night">Night</option>
+    <option value="minimal">Minimal</option>
+    <option value="newspaper">Newspaper</option>
+  </select>
+  <button id="btnExport">Export…</button>
+  <button id="btnExportICS">Export ICS</button>
+  <button id="btnExportMD">Export MD</button>
+  <button id="btnOpenPrint">Open Print View</button>
+  <button id="btnImport">Import…</button>
+  <input type="file" id="fileInput" hidden multiple>
+  <span class="tag" id="counts">0 sessions • 0 events</span>
+  <button id="sideToggle" style="margin-left:6px">Hide Panel</button>
+  <button id="btnMiniToggle">Hide Overview</button>
+
+  <!-- Export Modal -->
+  <dialog id="exportDlg" style="border:1px solid var(--line);border-radius:12px;padding:12px;max-width:460px">
+    <form method="dialog">
+      <h3 style="margin:.2rem 0 .6rem">Export</h3>
+      <div style="display:grid;grid-template-columns:120px 1fr;gap:8px;align-items:center">
+        <div>Format</div>
+        <div>
+          <label><input type="radio" name="fmt" value="json" checked> JSON</label>
+          <label style="margin-left:12px"><input type="radio" name="fmt" value="pdf"> PDF (print)</label>
+        </div>
+        <div>Side</div>
+        <div>
+          <label><input type="radio" name="side" value="both" checked> Both</label>
+          <label style="margin-left:12px"><input type="radio" name="side" value="A"> A only</label>
+          <label style="margin-left:12px"><input type="radio" name="side" value="B"> B only</label>
+        </div>
+        <div>Dates</div>
+        <div>
+          <label>From <input id="expFrom" type="date"></label>
+          <label style="margin-left:8px">To <input id="expTo" type="date"></label>
+        </div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px">
+        <button id="expCancel" value="cancel">Cancel</button>
+        <button id="expOK" value="ok" class="primary">Export</button>
+      </div>
+    </form>
+  </dialog>
+</header>
+
+<!-- (removed floating side panel controls) -->
+
+<div id="stage"><div class="board" id="board"></div></div>
+
+<div class="side">
+  <h3>Sessions (one per line)</h3>
+  <textarea id="sessionsTxt" placeholder="YYYY-MM-DDThh:mm
+2025-08-19T14:00
+2025-08-21T14:00
+2025-08-26T14:00"></textarea>
+  <div style="display:flex;gap:6px;margin-top:6px">
+    <button id="useSessions">Use sessions</button>
+    <button id="add24">+ 24 ribs</button>
+  </div>
+  <h3 style="margin-top:10px">Week titles (one per line: N: Title)</h3>
+  <textarea id="weeksTxt" placeholder="1: Orientation\n2: Foundations\n3: Practice"></textarea>
+  <div style="display:flex;gap:6px;margin-top:6px">
+    <button id="useWeeks">Use week titles</button>
+    <button id="clearWeeks">Clear week titles</button>
+  </div>
+  <h3 style="margin-top:10px">Calendar (one per line: ISO or TBD: Label)</h3>
+  <textarea id="calendarTxt" placeholder="2025-08-18T00:00: First day of classes\n2025-09-01T00:00: Labor Day holiday\nTBD: Withdrawal deadline"></textarea>
+  <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">
+    <button id="useCalendar">Use calendar</button>
+    <button id="clearCalendar">Clear calendar</button>
+    <button id="seedCalendar">Seed academic dates</button>
+  </div>
+  <h3 style="margin-top:10px">Seed</h3>
+  <button id="addAllA">Seed A across all sessions</button>
+  <button id="addAllB">Seed B across all sessions</button>
+  <h3 style="margin-top:10px">Filters</h3>
+  <div class="filters" id="filters"></div>
+  <div style="margin-top:6px">
+    <label><input type="checkbox" id="f_hideStruck"> Hide struck-through items</label>
+  </div>
+  <div class="row" style="margin-top:6px;gap:6px;flex-wrap:wrap">
+    <button id="f_selAll">All</button>
+    <button id="f_selNone">None</button>
+  </div>
+  <button id="resetAll" style="margin-top:10px;border-color:var(--danger)">Reset: Clear all data</button>
+</div>
+
+<div class="inspector" id="inspector">
+  <h4>Inspector</h4>
+  <div id="i_pastePanel" style="display:none; margin:6px 0; padding:8px; border:1px dashed var(--line); border-radius:8px; background:var(--card)">
+    <div style="font-size:12px; color:var(--muted); margin-bottom:6px">Paste full event JSON. Fields like label/desc/link are mapped. Session and channel default to current unless provided.</div>
+    <textarea id="i_pasteArea" rows="6" placeholder='{"id":"w02-read-mcluhan-medium-message","label":"[W02] The Medium is the Message (excerpt)","type":"reading","channel":"A","t":2,"desc":"Author: Marshall McLuhan · Arc: W02 — McLuhan / Media as Environments","link":"https://…","img":"https://…/thumb.jpg"}'></textarea>
+    <div class="row" style="justify-content:flex-end">
+      <button id="i_pasteCancel">Close</button>
+      <button id="i_pasteApply" class="primary">Apply</button>
+    </div>
+  </div>
+  <div class="grid">
+    <div>Title</div><input id="i_title" placeholder="Title">
+    <div>Authors</div><input id="i_authors" placeholder="Last, First; …">
+    <div>URL</div><input id="i_url" placeholder="https://…">
+    <div>Link Label</div><input id="i_linkLabel" placeholder="Display name for link">
+    <div>Type</div>
+      <select id="i_type">
+        <option value="reading">Reading</option>
+        <option value="assignment">Assignment</option>
+        <option value="deadline">Deadline</option>
+        <option value="holiday">Holiday</option>
+        <option value="task">Task</option>
+        <option value="discussion">Discussion</option>
+        <option value="artifact">Artifact</option>
+        <option value="video">Video</option>
+        <option value="audio">Audio</option>
+        <option value="observation">Second-order observation</option>
+      </select>
+    <div>Arc</div><input id="i_arc" placeholder="Arc label">
+    <div>Tags</div><input id="i_tags" placeholder="tag1, tag2">
+    <div>Note</div><textarea id="i_note" rows="3" placeholder="Short note"></textarea>
+    <div>Image</div>
+      <div class="row">
+        <button id="i_imgPick">Pick…</button>
+        <input type="file" id="i_imgFile" hidden accept="image/*" />
+        <button id="i_imgURLBtn">URL…</button>
+        <button id="i_imgClear">Clear</button>
+        <span id="i_imgStatus" class="muted">None</span>
+      </div>
+    <div>Status</div><div id="i_status" class="muted">—</div>
+    <div>Channel</div>
+      <select id="i_channel">
+        <option value="A">A</option>
+        <option value="B">B</option>
+      </select>
+    <div>Session #</div>
+      <input id="i_session" type="number" min="1" step="1" placeholder="1">
+    <div>Week</div>
+      <select id="i_week"></select>
+  </div>
+  <div class="row" style="justify-content:space-between">
+    <button id="i_pasteToggle">Paste JSON</button>
+    <div class="row" style="gap:6px">
+      <button id="i_moveApply">Move to Session/Channel</button>
+      <button id="i_moveToWeek">Move to Week</button>
+      <button id="i_delete" style="border-color:var(--danger)">Delete</button>
+      <button id="i_close">Close</button>
+    </div>
+  </div>
+</div>
+
+<div class="statusbar">
+  <span id="statusMsg">Tip: click a card to open the Inspector. Paste sessions at right.</span>
+</div>
+
+<script>
+const board = document.getElementById('board');
+const stage = document.getElementById('stage');
+const countsEl = document.getElementById('counts');
+const statusMsg = document.getElementById('statusMsg');
+const inspector = document.getElementById('inspector');
+
+let theme='classic';
+let sessions = ["2025-08-19T14:00:00","2025-08-21T14:00:00","2025-08-26T14:00:00","2025-08-28T14:00:00"];
+let events = [];
+let modules = [];
+// Optional week titles: [{index:1,label:"Intro"}, ...]
+let weeks = [];
+// Fixed-date academic calendar items: [{date:"ISO or '' for TBD", label:"..."}]
+let calendar = [];
+let activeTypes = new Set(['reading','assignment','deadline','holiday','task','discussion','artifact','video','audio','observation']);
+let selectedId = null;
+let selectedSet = new Set();
+// UI prefs
+let prefs = { hideStruck:false, miniVisible:true };
+
+const TYPE_ORDER=['deadline','assignment','reading','discussion','task','holiday','artifact','video','audio','observation'];
+const TYPE_LABEL={reading:'Reading',assignment:'Assignment',deadline:'Deadline',holiday:'Holiday',task:'Task',discussion:'Discussion',artifact:'Artifact',video:'Video',audio:'Audio',observation:'Second-order observation'};
+const TYPE_GLYPH={reading:'𓉗',assignment:'𓉞',deadline:'𓉜',holiday:'𓉟',task:'𓉙',discussion:'𓉘',artifact:'★',video:'▶',audio:'♫',observation:'◔'};
+
+// Logging helpers (toggle LOG to enable/disable)
+const LOG = true;
+const log = (...args)=>{ if(LOG) console.log('[atlas]', ...args); };
+const warn = (...args)=>{ console.warn('[atlas]', ...args); };
+const err = (...args)=>{ console.error('[atlas]', ...args); };
+
+// ====== Paste helpers (moved from <style> block) ======
+function showMenuAt(x,y, buttons){
+  // Reuse .modCtx styling
+  document.querySelectorAll('.modCtx').forEach(n=> n.remove());
+  const menu = document.createElement('div');
+  menu.className = 'modCtx';
+  menu.style.left = x+'px';
+  menu.style.top = y+'px';
+  try{ log('showMenuAt', {x,y, buttons: buttons.map(b=>b.label)}); }catch{}
+  buttons.forEach(({label, onClick})=>{
+    const b=document.createElement('button'); b.textContent=label; b.onclick=()=>{ onClick(); menu.remove(); }; menu.appendChild(b);
+  });
+  document.body.appendChild(menu);
+  const close = (ev)=>{ if(!menu.contains(ev.target)) { menu.remove(); window.removeEventListener('mousedown', close, true); window.removeEventListener('contextmenu', close, true); window.removeEventListener('keydown', onKey, true);} };
+  const onKey = (ev)=>{ if(ev.key==='Escape'){ menu.remove(); window.removeEventListener('mousedown', close, true); window.removeEventListener('contextmenu', close, true); window.removeEventListener('keydown', onKey, true);} };
+  setTimeout(()=>{ window.addEventListener('mousedown', close, true); window.addEventListener('contextmenu', close, true); window.addEventListener('keydown', onKey, true); },0);
+}
+
+function showPasteBox({title='Paste entries', placeholder='Paste JSON objects, JSON array, or NDJSON…', onApply}){
+  const dlg = document.createElement('div');
+  dlg.style.position='fixed'; dlg.style.left='50%'; dlg.style.top='20%'; dlg.style.transform='translateX(-50%)'; dlg.style.zIndex='1000';
+  dlg.style.background='var(--bg)'; dlg.style.border='1px solid var(--line)'; dlg.style.borderRadius='12px'; dlg.style.boxShadow='var(--shadow)'; dlg.style.padding='10px'; dlg.style.minWidth='520px';
+  dlg.innerHTML = `
+    <div style="font-weight:600; margin-bottom:6px">${esc(title)}</div>
+    <textarea rows="10" style="width:100%; box-sizing:border-box; border:1px solid var(--line); border-radius:8px; padding:8px; background:var(--bg); color:var(--fg)" placeholder="${esc(placeholder)}"></textarea>
+    <div style="display:flex; justify-content:flex-end; gap:6px; margin-top:8px">
+      <button data-k="cancel">Cancel</button>
+      <button data-k="ok" class="primary">Apply</button>
+    </div>
+  `;
+  document.body.appendChild(dlg);
+  const ta = dlg.querySelector('textarea');
+  const close = ()=>{ dlg.remove(); };
+  dlg.querySelector('[data-k="cancel"]').onclick = close;
+  dlg.querySelector('[data-k="ok"]').onclick = ()=>{
+    const txt = ta.value||'';
+    try{
+      log('showPasteBox.apply clicked', {chars: txt.length});
+      onApply(txt);
+    }catch(e){
+      err('showPasteBox.onApply error', e);
+      status('Paste failed — see console');
+    } finally {
+      close();
+    }
+  };
+  ta.focus();
+}
+
+function parsePastedEntries(txt){
+  const out=[]; if(!txt) return out;
+  const s = txt.trim();
+  // Try JSON.parse whole
+  try{ const j = JSON.parse(s); if(Array.isArray(j)) { log('parsePastedEntries: JSON array', j.length); return j; } if(j && typeof j==='object') { log('parsePastedEntries: single object'); return [j]; } }catch{}
+  // Try NDJSON (one JSON per line)
+  const lines = s.split(/\r?\n/).map(l=> l.trim()).filter(Boolean);
+  let ndjsonOk=true; const nd=[];
+  for(const line of lines){ try{ const o=JSON.parse(line); nd.push(o);}catch{ ndjsonOk=false; break; } }
+  if(ndjsonOk && nd.length){ log('parsePastedEntries: ndjson', nd.length); return nd; }
+  // Try blocks separated by blank lines
+  const blocks = s.split(/\n\s*\n+/).map(b=> b.trim()).filter(Boolean);
+  for(const b of blocks){ try{ const o=JSON.parse(b); out.push(o);}catch{} }
+  log('parsePastedEntries: block json', out.length);
+  return out;
+}
+
+function coerceArr(v){ return Array.isArray(v)? v : (typeof v==='string'? v.split(/;|,/).map(s=>s.trim()).filter(Boolean) : []); }
+
+function mapObjToEvent(obj, {channel, t}){
+  const imgField = obj.img || obj.image || obj.image_url || obj.thumbnail || '';
+  const type = (obj.type||'reading');
+  const urlVal = (obj.url!=null? obj.url : (obj.link!=null? obj.link : ''));
+  const ev = {
+    id: rand(),
+    channel: (obj.channel || channel || 'A').toUpperCase(),
+    t: Number.isFinite(+obj.t) ? (+obj.t|0) : (t|0),
+    type,
+    title: (obj.title!=null? obj.title : (obj.label!=null? obj.label : '')),
+    authors: coerceArr(obj.authors),
+    url: urlVal ? normalizeURL(String(urlVal).trim()) : '',
+    link_label: obj.link_label || '',
+    note: (obj.note!=null? obj.note : (obj.desc!=null? obj.desc : '')),
+    tags: coerceArr(obj.tags),
+    arc: obj.arc || '',
+    img: imgField || ''
+  };
+  try{ log('mapObjToEvent', {title: ev.title, type: ev.type, t: ev.t, ch: ev.channel}); }catch{}
+  return ev;
+}
+
+function insertEventsAtLane(newEvents, {channel, t}){
+  // assign order to append after existing items in that lane
+  const laneList = events.filter(x=> (x.t|0)=== (t|0) && (x.channel||'').toUpperCase()===channel.toUpperCase())
+    .sort((a,b)=>{
+      const ao = Number.isFinite(+a.order)?(+a.order):Infinity;
+      const bo = Number.isFinite(+b.order)?(+b.order):Infinity;
+      if(ao!==bo) return ao-bo;
+      return TYPE_ORDER.indexOf((a.type||'reading')) - TYPE_ORDER.indexOf((b.type||'reading'));
+    });
+  const startOrder = laneList.length ? ((Number.isFinite(+laneList[laneList.length-1].order)?(+laneList[laneList.length-1].order):laneList.length-1)+1) : 0;
+  log('insertEventsAtLane', {channel, t, existing: laneList.length, startOrder, adding: newEvents.length});
+  newEvents.forEach((ev,i)=>{ ev.channel = channel; ev.t = t; ev.order = startOrder + i; });
+  events.push(...newEvents);
+  saveLS(); render(); status(`Pasted ${newEvents.length} item(s) to ${channel} • Session ${t+1}`);
+}
+
+function showLanePasteMenu(x,y, ch, tIndex){
+  log('showLanePasteMenu', {x,y,ch:ch,tIndex});
+  showMenuAt(x,y,[
+    {label:`Paste entries here → ${ch}` , onClick: ()=>{
+      showPasteBox({ title:`Paste into ${ch} • Session ${tIndex+1}` , onApply:(txt)=>{
+        try{
+          const objs = parsePastedEntries(txt);
+          if(!objs.length){ warn('Nothing parsed from paste'); status('Nothing parsed'); return; }
+          const items = objs.map(o=> mapObjToEvent(o,{channel:ch,t:tIndex}));
+          insertEventsAtLane(items, {channel:ch, t:tIndex});
+        }catch(e){ err('showLanePasteMenu apply error', e); status('Paste failed — see console'); }
+      }});
+    }}
+  ]);
+}
+
+function showSpinePasteMenu(x,y, tIndex){
+  log('showSpinePasteMenu', {x,y,tIndex});
+  showMenuAt(x,y,[
+    {label:'Paste into A here', onClick: ()=> showLanePasteMenu(x,y,'A',tIndex)},
+    {label:'Paste into B here', onClick: ()=> showLanePasteMenu(x,y,'B',tIndex)}
+  ]);
+}
+
+function showWeekPasteMenu(x,y, wkIdx, sessIdxs){
+  log('showWeekPasteMenu', {x,y,wkIdx,sessions: sessIdxs});
+  showMenuAt(x,y,[
+    {label:`Paste into Week ${wkIdx} → A (round-robin)`, onClick: ()=>{
+      showPasteBox({ title:`Paste into Week ${wkIdx} • A (round-robin)` , onApply:(txt)=>{
+        try{
+          const objs = parsePastedEntries(txt);
+          if(!objs.length){ warn('Nothing parsed from paste'); status('Nothing parsed'); return; }
+          const items = objs.map(o=> mapObjToEvent(o,{channel:'A', t:sessIdxs[0]}));
+          // distribute by round-robin across sessIdxs
+          const buckets = sessIdxs.map(()=> []);
+          items.forEach((it,i)=> buckets[i % sessIdxs.length].push(it));
+          log('week A distribution', buckets.map(b=> b.length));
+          buckets.forEach((arr,bi)=>{ if(arr.length) insertEventsAtLane(arr, {channel:'A', t:sessIdxs[bi]}); });
+        }catch(e){ err('showWeekPasteMenu A apply error', e); status('Paste failed — see console'); }
+      }});
+    }},
+    {label:`Paste into Week ${wkIdx} → B (round-robin)`, onClick: ()=>{
+      showPasteBox({ title:`Paste into Week ${wkIdx} • B (round-robin)` , onApply:(txt)=>{
+        try{
+          const objs = parsePastedEntries(txt);
+          if(!objs.length){ warn('Nothing parsed from paste'); status('Nothing parsed'); return; }
+          const items = objs.map(o=> mapObjToEvent(o,{channel:'B', t:sessIdxs[0]}));
+          const buckets = sessIdxs.map(()=> []);
+          items.forEach((it,i)=> buckets[i % sessIdxs.length].push(it));
+          log('week B distribution', buckets.map(b=> b.length));
+          buckets.forEach((arr,bi)=>{ if(arr.length) insertEventsAtLane(arr, {channel:'B', t:sessIdxs[bi]}); });
+        }catch(e){ err('showWeekPasteMenu B apply error', e); status('Paste failed — see console'); }
+      }});
+    }}
+  ]);
+}
+
+const saveLS = () => localStorage.setItem('spine_ribs_v5', JSON.stringify({sessions,events,modules,weeks,calendar,theme}));
+const loadLS = () => { try{ const d = JSON.parse(localStorage.getItem('spine_ribs_v5')||'null'); if(d){ sessions=d.sessions||sessions; events=d.events||events; modules=d.modules||modules; weeks=d.weeks||weeks; calendar=d.calendar||calendar; theme=d.theme||theme; } }catch{} };
+const savePrefs = () => { try{ localStorage.setItem('spine_ribs_prefs', JSON.stringify(prefs)); }catch{} };
+const loadPrefs = () => { try{ const p = JSON.parse(localStorage.getItem('spine_ribs_prefs')||'null'); if(p && typeof p==='object'){ prefs = {...prefs, ...p}; } }catch{} };
+loadLS();
+loadPrefs();
+applyTheme(theme);
+
+// ====== Filters (select which elements are available/visible) ======
+const filtersEl = document.getElementById('filters');
+const fHideStruck = document.getElementById('f_hideStruck');
+const fSelAll = document.getElementById('f_selAll');
+const fSelNone = document.getElementById('f_selNone');
+function buildFilters(){
+  if(!filtersEl) return;
+  filtersEl.innerHTML='';
+  TYPE_ORDER.forEach(tp=>{
+    const id = `flt_${tp}`;
+    const lab = document.createElement('label');
+    const cb = document.createElement('input'); cb.type='checkbox'; cb.id=id; cb.checked = activeTypes.has(tp);
+    cb.addEventListener('change', ()=>{ if(cb.checked) activeTypes.add(tp); else activeTypes.delete(tp); saveLS(); render(); });
+    const span = document.createElement('span'); span.textContent = TYPE_LABEL[tp]||tp;
+    lab.append(cb, span); filtersEl.append(lab);
+  });
+  if(fHideStruck){ fHideStruck.checked = !!prefs.hideStruck; }
+}
+buildFilters();
+if(fHideStruck){ fHideStruck.addEventListener('change', ()=>{ prefs.hideStruck = !!fHideStruck.checked; document.body.classList.toggle('hide-struck', prefs.hideStruck); savePrefs(); }); document.body.classList.toggle('hide-struck', prefs.hideStruck); }
+if(fSelAll){ fSelAll.addEventListener('click', ()=>{ activeTypes = new Set(TYPE_ORDER); saveLS(); buildFilters(); render(); }); }
+if(fSelNone){ fSelNone.addEventListener('click', ()=>{ activeTypes = new Set(); saveLS(); buildFilters(); render(); }); }
+
+// ====== Reset All data ======
+const resetBtn = document.getElementById('resetAll');
+function resetAll(){
+  if(!confirm('Clear all sessions, events, modules, weeks, and calendar? This cannot be undone.')) return;
+  sessions = []; events = []; modules = []; weeks = []; calendar = [];
+  activeTypes = new Set(TYPE_ORDER);
+  try{ localStorage.removeItem('spine_ribs_v5'); }catch{}
+  saveLS(); buildFilters(); render();
+  try{ if(typeof status==='function') status('All data cleared'); else if(statusMsg) statusMsg.textContent = 'All data cleared'; }catch{}
+}
+if(resetBtn){ resetBtn.addEventListener('click', resetAll); }
+
+// Global error capture for diagnostics
+window.addEventListener('error', (e)=>{
+  err('window.error', {message:e.message, filename:e.filename, lineno:e.lineno, colno:e.colno, error:e.error});
+});
+window.addEventListener('unhandledrejection', (e)=>{
+  err('window.unhandledrejection', e.reason);
+});
+
+function applyTheme(t){ document.body.dataset.theme = (t==='classic'?'':t); }
+function fmtDate(s){ const d = new Date(s); const a = new Intl.DateTimeFormat('en-US',{weekday:'short',month:'short',day:'numeric'}).format(d); const b = new Intl.DateTimeFormat('en-US',{hour:'numeric',minute:'2-digit'}).format(d); return `${a} · ${b}`; }
+function fmtDateSafe(s){ try{ if(!s) return 'TBD'; const d=new Date(s); if(isNaN(d)) return 'TBD'; return new Intl.DateTimeFormat('en-US',{weekday:'short',month:'short',day:'numeric'}).format(d); }catch{ return 'TBD'; } }
+
+function startOfTuesdayOnOrAfter(date){
+  const d = new Date(date);
+  // normalize to midnight to compare days only
+  d.setHours(0,0,0,0);
+  const day = d.getDay();
+  const delta = (9 - day) % 7; // distance to next Tuesday (2); works for day=2 -> 0
+  d.setDate(d.getDate() + delta);
+  return d;
+}
+function computeTuesdayStarts(sessDates){
+  if(!sessDates.length) return [];
+  const minD = new Date(Math.min(...sessDates.map(x=> +new Date(x))));
+  const maxD = new Date(Math.max(...sessDates.map(x=> +new Date(x))));
+  const firstTue = startOfTuesdayOnOrAfter(minD);
+  const tues = [];
+  for(let d=new Date(firstTue); d <= maxD; d = new Date(d.getTime() + 7*24*3600*1000)){
+    tues.push(new Date(d));
+  }
+  // add one extra boundary to assist end calculations
+  tues.push(new Date(tues[tues.length-1].getTime() + 7*24*3600*1000));
+  return tues;
+}
+function weekIndexForT(t){
+  const sessDate = new Date(sessions[t|0]);
+  const tues = computeTuesdayStarts(sessions);
+  const realWeeks = Math.max(0, tues.length - 1);
+  let w = 0; for(let i=0;i<realWeeks;i++){ if(tues[i] <= sessDate) w++; else break; }
+  return Math.max(1, Math.min(w, realWeeks||1));
+}
+
+function render(){
+  board.innerHTML='';
+  const ribEls = [];
+  const calItems = (calendar||[]).map(c=> ({...c, d: c.date && c.date!=='TBD' ? new Date(c.date) : null}))
+    .sort((a,b)=>{
+      if(!a.d && !b.d) return 0; if(!a.d) return 1; if(!b.d) return -1; return a.d - b.d;
+    });
+  let calPtr = 0;
+
+  const getNextCalBefore = (cutoff)=>{
+    const out=[]; while(calPtr < calItems.length){ const it=calItems[calPtr]; if(!it.d || it.d > cutoff) break; out.push(it); calPtr++; }
+    return out;
+  };
+
+  const addCalendarRows = (items)=>{
+    for(const it of items){ const row=h('div','calendarRow'); const pill=h('span','pill', `${fmtDateSafe(it.date)}: ${it.label}`); row.append(pill); board.append(row); }
+  };
+
+  const sessDates = sessions.map(s=> new Date(s));
+  const tueStarts = computeTuesdayStarts(sessions);
+  const realWeeks = Math.max(0, tueStarts.length - 1);
+  let pTue = 0;
+
+  const addWeekRowsBefore = (cutoff)=>{
+    while(pTue < realWeeks && tueStarts[pTue] <= cutoff){
+      const wkIdx = pTue + 1;
+      const title = (weeks.find(w=> (w.index|0)=== wkIdx)||{}).label;
+      const row = h('div','weekRow');
+      const pill = h('span','pill', `WEEK ${wkIdx}` + (title? ` — ${title}`:''));
+      pill.title = 'Click to edit week title';
+      pill.addEventListener('click', ()=>{
+        const cur = (weeks.find(w=> (w.index|0)=== wkIdx)||{}).label || '';
+        const val = prompt(`Title for Week ${wkIdx}`, cur);
+        if(val===null) return;
+        // update weeks list
+        const i = weeks.findIndex(w=> (w.index|0)=== wkIdx);
+        if(val.trim()===''){
+          if(i>=0) weeks.splice(i,1);
+        }else{
+          if(i>=0) weeks[i].label = val.trim(); else weeks.push({index:wkIdx,label:val.trim()});
+        }
+        saveLS(); render();
+      });
+      // Right-click: paste entries into this week (round-robin across sessions)
+      pill.addEventListener('contextmenu', (e)=>{
+        e.preventDefault(); e.stopPropagation();
+        const wk = wkIdx;
+        const sessIdxs = [];
+        (window.__sessionWeekIdx||[]).forEach((w,i)=>{ if((w|0)===wk) sessIdxs.push(i); });
+        if(!sessIdxs.length){ status('No sessions in this week'); return; }
+        log('week pill contextmenu', {wk, sessIdxs});
+        showWeekPasteMenu(e.clientX, e.clientY, wk, sessIdxs);
+      });
+      row.append(pill);
+      board.append(row);
+      pTue++;
+    }
+  };
+
+  // Insert any week rows and calendar items before first session
+  if(sessions.length){ addWeekRowsBefore(new Date(sessions[0])); addCalendarRows(getNextCalBefore(new Date(sessions[0]))); }
+
+  sessions.forEach((s,idx)=>{
+    const dSess = new Date(s);
+    // Insert any week rows with start <= this session
+    addWeekRowsBefore(dSess);
+    // Render this rib
+    const rib = h('div','rib');
+    const head = h('div','ribHead', fmtDate(s));
+    rib.append(head);
+
+    const laneA = h('div','lane left');
+    const spine = h('div','spine');
+    const laneB = h('div','lane right');
+
+    const addA = h('button','addHere','+ A'); addA.onclick=()=>{addEvent('A', idx)};
+    const addB = h('button','addHere','+ B'); addB.onclick=()=>{addEvent('B', idx)};
+    spine.append(addA, addB);
+
+    // Sort events in this rib: user-defined order (within lane) takes precedence; fallback to type
+    const rowEvts = events.filter(e=>e.t===idx && activeTypes.has(e.type||'reading'))
+      .sort((a,b)=>{
+        if(a.channel===b.channel && a.t===b.t){
+          const ao = Number.isFinite(+a.order) ? (+a.order) : null;
+          const bo = Number.isFinite(+b.order) ? (+b.order) : null;
+          if(ao!=null && bo!=null) return ao - bo;
+          if(ao!=null) return -1;
+          if(bo!=null) return 1;
+        }
+        return TYPE_ORDER.indexOf((a.type||'reading')) - TYPE_ORDER.indexOf((b.type||'reading'));
+      });
+
+    rowEvts.forEach(ev=>{
+      const card = renderEvent(ev);
+      (ev.channel==='A'?laneA:laneB).append(card);
+    });
+
+    ;[laneA,laneB].forEach((lane)=>{
+      lane.ondragover = (e)=> e.preventDefault();
+      lane.ondrop = (e)=>{
+        e.preventDefault();
+        let raw = e.dataTransfer.getData('text/plain');
+        let ids = [];
+        try{
+          if(raw && raw.trim().startsWith('{')){
+            const j = JSON.parse(raw);
+            if(j && Array.isArray(j.ids)) ids = j.ids;
+          }
+        }catch{}
+        if(!ids.length && raw){ ids = [raw]; }
+        const movingList = events.filter(x=> ids.includes(x.id));
+        if(!movingList.length) return;
+        const ch = (lane===laneA?'A':'B');
+        // Compute insertion index based on pointer Y vs existing cards in this lane
+        const cards = Array.from(lane.querySelectorAll('.event'));
+        const y = e.clientY;
+        let insertAt = cards.length; // default append
+        for(let i=0;i<cards.length;i++){
+          const r = cards[i].getBoundingClientRect();
+          const mid = r.top + r.height/2;
+          if(y < mid){ insertAt = i; break; }
+        }
+        // Build ordered list excluding moving item
+        const laneList = events.filter(x=> x.t===idx && x.channel===ch && !ids.includes(x.id))
+          .sort((a,b)=>{
+            const ao = Number.isFinite(+a.order)?(+a.order):Infinity;
+            const bo = Number.isFinite(+b.order)?(+b.order):Infinity;
+            if(ao!==bo) return ao-bo;
+            return TYPE_ORDER.indexOf((a.type||'reading')) - TYPE_ORDER.indexOf((b.type||'reading'));
+          });
+        // Preserve the order of dragged items as provided by ids
+        const orderedMoving = ids.map(id=> movingList.find(m=> m.id===id)).filter(Boolean);
+        laneList.splice(insertAt, 0, ...orderedMoving);
+        // Assign sequential order values
+        laneList.forEach((ev,i)=>{ ev.order = i; ev.t = idx; ev.channel = ch; });
+        status(`Moved ${orderedMoving.length>1?orderedMoving.length+' items':'item'} to ${ch} • Session ${idx+1}${cards.length?` • position ${insertAt+1}`:''}`);
+        saveLS(); render();
+      };
+    });
+
+    rib.append(laneA, spine, laneB);
+    board.append(rib);
+    ribEls.push(rib);
+
+    // Week rows are now inserted before Tuesday ribs
+
+    // After rendering this rib, insert calendar items that occur before next session
+    const nextCutoff = sessions[idx+1]? new Date(sessions[idx+1]) : null;
+    if(nextCutoff){ addCalendarRows(getNextCalBefore(nextCutoff)); addWeekRowsBefore(nextCutoff); }
+  });
+
+  // Any remaining week rows and dated items after last session
+  if(sessions.length){ addWeekRowsBefore(new Date('9999-12-31T00:00:00Z')); addCalendarRows(getNextCalBefore(new Date('9999-12-31T00:00:00Z'))); }
+  // Append TBD items at the end
+  const tbdItems = calItems.slice(calPtr).filter(c=> !c.d);
+  addCalendarRows(tbdItems);
+
+  countsEl.textContent = `${sessions.length} sessions • ${events.length} events`;
+  // Build session->week index map for interactions (used by context/drag)
+  const __sessionWeekIdx = [];
+  for(let w=1; w<=realWeeks; w++){
+    const startDate = tueStarts[w-1];
+    const endNextDate = w < realWeeks ? tueStarts[w] : new Date('9999-12-31T00:00:00Z');
+    sessions.forEach((s, i)=>{
+      if(__sessionWeekIdx[i]) return; // already assigned
+      const d = new Date(s);
+      if(d >= startDate && d < endNextDate) __sessionWeekIdx[i] = w;
+    });
+  }
+  window.__sessionWeekIdx = __sessionWeekIdx;
+  // Render module labels centered between start and end week ribs
+  if(modules && modules.length){
+    // Precompute module rects for hit-testing (to avoid z-index issues)
+    window.__moduleRects = [];
+    // Map modules using Tuesday start date boundaries
+    // Compute desired mid positions and then de-conflict vertically
+    const wants = [];
+    // Determine spine X/width for horizontal constraints (modules live on spine)
+    const firstRib = ribEls[0];
+    const firstSpine = firstRib?.querySelector('.spine');
+    const spineLeft = firstSpine ? firstSpine.offsetLeft : (board.clientWidth/2 - 20);
+    const spineWidth = firstSpine ? firstSpine.offsetWidth : 40;
+    const boardRect = board.getBoundingClientRect();
+    modules.forEach(m=>{
+      const sw = (m.startWeek|0);
+      const ew = (m.endWeek|0);
+      if(sw<1 || ew<sw || !tueStarts.length) return;
+      const startDate = tueStarts[Math.min(sw-1, Math.max(0, realWeeks-1))];
+      const endNextDate = ew < realWeeks ? tueStarts[ew] : tueStarts[realWeeks];
+      // Find first/last session indices in [startDate, endNextDate)
+      let sIdx = sessions.findIndex(s=> new Date(s) >= startDate); if(sIdx<0) sIdx=0;
+      let eIdx = sessions.length-1; for(let i=sessions.length-1;i>=0;i--){ const d=new Date(sessions[i]); if(d < endNextDate){ eIdx = i; break; } }
+      if(!ribEls[sIdx] || !ribEls[eIdx]) return;
+      const top = ribEls[sIdx].offsetTop;
+      const bottom = ribEls[eIdx].offsetTop + ribEls[eIdx].offsetHeight;
+      const mid = (top + bottom)/2;
+      wants.push({ m, mid });
+    });
+    // Sort by desired position, then place with min spacing
+    wants.sort((a,b)=> a.mid - b.mid);
+    const placed = [];
+    const SP = 28; // min vertical spacing in px (increase to reduce overlap)
+    wants.forEach(({m, mid})=>{
+      // Compute span box (constrained to spine). Prefer bounding the selected core elements if provided.
+      const sw = (m.startWeek|0);
+      const ew = (m.endWeek|0);
+      let topY = null, botY = null;
+      if(Array.isArray(m.ids) && m.ids.length){
+        m.ids.forEach(id=>{
+          const node = board.querySelector(`.event#${CSS.escape(id)}`);
+          if(!node) return;
+          const r = node.getBoundingClientRect();
+          const t = Math.round(r.top - boardRect.top);
+          const b = Math.round(r.bottom - boardRect.top);
+          if(topY==null || t<topY) topY = t;
+          if(botY==null || b>botY) botY = b;
+        });
+        // If any id missing, fall back to rib boundaries
+        if(topY==null || botY==null){
+          const startDate = tueStarts[Math.min(sw-1, Math.max(0, realWeeks-1))];
+          const endNextDate = ew < realWeeks ? tueStarts[ew] : tueStarts[realWeeks];
+          let sIdx = sessions.findIndex(s=> new Date(s) >= startDate); if(sIdx<0) sIdx=0;
+          let eIdx = sessions.length-1; for(let i=sessions.length-1;i>=0;i--){ const d=new Date(sessions[i]); if(d < endNextDate){ eIdx = i; break; } }
+          if(ribEls[sIdx] && ribEls[eIdx]){
+            const r1 = ribEls[sIdx].getBoundingClientRect();
+            const r2 = ribEls[eIdx].getBoundingClientRect();
+            const ribStartTop = Math.round(r1.top - boardRect.top);
+            const ribEndBottom = Math.round(r2.bottom - boardRect.top);
+            const INSET = 28;
+            topY = ribStartTop + INSET;
+            botY = ribEndBottom - 4;
+          }
+        }
+      } else {
+        const startDate = tueStarts[Math.min(sw-1, Math.max(0, realWeeks-1))];
+        const endNextDate = ew < realWeeks ? tueStarts[ew] : tueStarts[realWeeks];
+        let sIdx = sessions.findIndex(s=> new Date(s) >= startDate); if(sIdx<0) sIdx=0;
+        let eIdx = sessions.length-1; for(let i=sessions.length-1;i>=0;i--){ const d=new Date(sessions[i]); if(d < endNextDate){ eIdx = i; break; } }
+        if(ribEls[sIdx] && ribEls[eIdx]){
+          const r1 = ribEls[sIdx].getBoundingClientRect();
+          const r2 = ribEls[eIdx].getBoundingClientRect();
+          const ribStartTop = Math.round(r1.top - boardRect.top);
+          const ribEndBottom = Math.round(r2.bottom - boardRect.top);
+          const INSET = 28;
+          topY = ribStartTop + INSET;
+          botY = ribEndBottom - 4;
+        }
+      }
+      // Final clamp to rib bounds if known
+      if(topY!=null && botY!=null){
+        // Find the first/last rib rects again for clamp
+        const startDate = tueStarts[Math.min(sw-1, Math.max(0, realWeeks-1))];
+        const endNextDate = ew < realWeeks ? tueStarts[ew] : tueStarts[realWeeks];
+        let sIdx = sessions.findIndex(s=> new Date(s) >= startDate); if(sIdx<0) sIdx=0;
+        let eIdx = sessions.length-1; for(let i=sessions.length-1;i>=0;i--){ const d=new Date(sessions[i]); if(d < endNextDate){ eIdx = i; break; } }
+        if(ribEls[sIdx] && ribEls[eIdx]){
+          const r1 = ribEls[sIdx].getBoundingClientRect();
+          const r2 = ribEls[eIdx].getBoundingClientRect();
+          const ribStartTop = Math.round(r1.top - boardRect.top);
+          const ribEndBottom = Math.round(r2.bottom - boardRect.top);
+          const INSET = 28;
+          const minTop = ribStartTop + INSET;
+          const maxBot = ribEndBottom - 4;
+          topY = Math.max(topY, minTop);
+          botY = Math.min(botY, maxBot);
+        }
+      }
+      // Decide label Y: pin at clamped top when available; always de-overlap
+      let y = (topY!=null) ? (topY) : mid;
+      for(;;){
+        const hit = placed.find(p=> Math.abs(p.y - y) < SP);
+        if(!hit) break; y = hit.y + SP;
+      }
+      placed.push({y});
+      if(topY!=null && botY!=null){
+        const span = h('div','moduleSpan');
+        // Stretch fully across the spine
+        span.style.left = (spineLeft + 0) + 'px';
+        span.style.width = Math.max(8, spineWidth - 0) + 'px';
+        span.style.top = topY + 'px';
+        span.style.height = Math.max(8, botY - topY) + 'px';
+        span.title = `Module: ${m.label||'Module'} — Weeks ${sw}–${ew}`;
+        // Color harmonization: use module color if present
+        if(m.color){
+          span.style.borderColor = m.color;
+          span.style.backgroundColor = m.color;
+          span.style.opacity = '0.14'; // slightly stronger fill
+        }
+        // Keep overlay non-interactive so it never blocks clicks; we'll hit-test on board
+        span.style.pointerEvents = 'none';
+        board.append(span);
+        // Track rect for contextmenu hit-testing
+        window.__moduleRects.push({
+          m,
+          left: spineLeft,
+          right: spineLeft + spineWidth,
+          top: topY,
+          bottom: botY
+        });
+        // Add tick markers for each covered element id
+        const idsList = Array.isArray(m.ids) ? m.ids : [];
+        const tickX = Math.round(spineLeft + (spineWidth-8)/2);
+        idsList.forEach(id=>{
+          const node = board.querySelector(`.event#${CSS.escape(id)}`);
+          if(!node) return;
+          const ny = node.offsetTop + Math.min(node.offsetHeight/2, 12);
+          const yTick = Math.min(Math.max(ny - 4, topY), botY - 8);
+          const t = h('div','modTick');
+          t.style.left = tickX + 'px';
+          t.style.top = yTick + 'px';
+          if(m.color){ t.style.background = m.color; }
+          board.append(t);
+        });
+        // Hover highlight behavior
+        const setHi = (on)=>{
+          (Array.isArray(m.ids)?m.ids:[]).forEach(id=>{
+            const node = board.querySelector(`.event#${CSS.escape(id)}`);
+            if(node) node.classList.toggle('inModule', !!on);
+          });
+        };
+        span.addEventListener('mouseenter', ()=> setHi(true));
+        span.addEventListener('mouseleave', ()=> setHi(false));
+      }
+      const lab = h('div','moduleLabel', m.label||'Module');
+      lab.style.top = (y + 0) + 'px';
+      // Align to left edge of spine
+      lab.style.left = (spineLeft + 6) + 'px';
+      lab.style.position = 'absolute';
+      lab.style.transform = 'none';
+      lab.style.maxWidth = Math.max(60, spineWidth - 18) + 'px';
+      if(m.color){
+        lab.style.borderColor = m.color;
+        lab.style.color = m.color;
+        // Subtle bubble background matching module color
+        try{ lab.style.backgroundColor = `color-mix(in srgb, ${m.color} 8%, transparent)`; }catch{}
+      }
+      lab.title = 'Click to edit module label';
+      // Hover highlight via label as well
+      {
+        const setHi = (on)=>{
+          (Array.isArray(m.ids)?m.ids:[]).forEach(id=>{
+            const node = board.querySelector(`.event#${CSS.escape(id)}`);
+            if(node) node.classList.toggle('inModule', !!on);
+          });
+        };
+        lab.addEventListener('mouseenter', ()=> setHi(true));
+        lab.addEventListener('mouseleave', ()=> setHi(false));
+      }
+      lab.addEventListener('click', ()=>{
+        const cur = m.label||''; const val = prompt('Module label', cur);
+        if(val===null) return; m.label = (val||'').trim(); saveLS(); render();
+      });
+      // Right-click context menu for modules
+      lab.addEventListener('contextmenu', (e)=>{
+        e.preventDefault(); e.stopPropagation();
+        showModCtx(e.clientX, e.clientY, m);
+      });
+      // Drag: no modifier = move both start/end; Shift = adjust endWeek; Alt = adjust startWeek
+      lab.addEventListener('mousedown', (e)=>{
+        const mode = e.shiftKey ? 'end' : (e.altKey ? 'start' : 'move');
+        e.preventDefault();
+        const startW0 = (m.startWeek|0)||1;
+        const endW0 = (m.endWeek|0)||startW0;
+        // anchor at current mouse week
+        const y0 = e.clientY - board.getBoundingClientRect().top + board.scrollTop;
+        const wk0 = weekIndexFromY(y0, ribEls, sessions);
+        const onMove = (me)=>{
+          const yPos = me.clientY - board.getBoundingClientRect().top + board.scrollTop;
+          const wk = weekIndexFromY(yPos, ribEls, sessions);
+          if(!wk) return;
+          if(mode==='start') {
+            m.startWeek = Math.max(1, Math.min((m.endWeek|0)||wk, wk));
+          } else if(mode==='end') {
+            m.endWeek = Math.max((m.startWeek|0)||wk, wk);
+          } else {
+            const delta = wk - wk0;
+            let ns = startW0 + delta; let ne = endW0 + delta;
+            const clamp = (x)=> Math.max(1, Math.min(realWeeks, x));
+            const len = endW0 - startW0;
+            ns = clamp(ns); ne = clamp(ns + len);
+            if(ne>realWeeks){ ne = realWeeks; ns = Math.max(1, ne - len); }
+            m.startWeek = ns; m.endWeek = Math.max(ns, ne);
+          }
+          render();
+        };
+        const onUp = ()=>{ window.removeEventListener('mousemove', onMove); window.removeEventListener('mouseup', onUp); saveLS(); };
+        window.addEventListener('mousemove', onMove);
+        window.addEventListener('mouseup', onUp);
+      });
+      board.append(lab);
+    });
+  }
+  // After building board, update minimap
+  if(typeof renderMinimap==='function') renderMinimap();
+}
+
+function renderEvent(ev){
+  const el = h('div','event'); el.draggable=true; el.id = ev.id;
+  el.addEventListener('dragstart', e=>{
+    const isMulti = (selectedSet.size>0 && selectedSet.has(ev.id));
+    const payload = isMulti ? JSON.stringify({ids:[...selectedSet]}) : ev.id;
+    try{ e.dataTransfer.setData('text/plain', payload); e.dataTransfer.effectAllowed='move'; }catch{}
+  });
+  el.addEventListener('click', (e)=>{
+    if(e.metaKey||e.ctrlKey||e.shiftKey){
+      if(selectedSet.has(ev.id)) selectedSet.delete(ev.id); else selectedSet.add(ev.id);
+      el.classList.toggle('selected'); e.stopPropagation(); return;
+    }
+    openInspector(ev.id);
+  });
+  if(selectedSet.has(ev.id)) el.classList.add('selected');
+  if(ev.strike) el.classList.add('strike');
+  if(ev.hidden) el.classList.add('hidden');
+
+  const type = esc(ev.type||'reading');
+  const arc = ev.arc? `<span class="chip">Arc: ${esc(ev.arc)}</span>`:'';
+  const dateLine = `<div class="meta">${fmtDate(sessions[ev.t])}</div>`;
+  const bar = `<div class="bar ${type}"></div>`;
+  const img = ev.img && String(ev.img).trim() ? `<div class="thumb" style="background-image:url('${esc(ev.img)}');background-size:cover;background-position:center"></div>` : `<div class="thumb glyph" aria-hidden="true">${TYPE_GLYPH[(ev.type||'reading')]||'□'}</div>`;
+  const url = (ev.url||'').trim()? normalizeURL(ev.url||'') : '';
+  const linkLabel = (ev.link_label||'').trim() || prettyLinkLabel(url);
+  const linkHTML = url ? `<div class="row"><a class="link" href="${esc(url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">${esc(linkLabel)}</a></div>` : '';
+
+  el.innerHTML = `
+    ${img}
+    <div>
+      ${bar}
+      ${dateLine}
+      <div class="row"><span class="title">${esc(ev.title||'Untitled')}</span> <span class="chip dot ${type}">${TYPE_LABEL[type]||type}</span></div>
+      <div class="meta">${esc((ev.authors||[]).join(', '))}</div>
+      ${linkHTML}
+      <div class="row"><span class="chip">${esc((ev.tags||[]).join(' · '))}</span> ${arc}</div>
+      <div class="meta">${esc(ev.note||'')}</div>
+    </div>
+  `;
+  return el;
+}
+
+// Context menu for bulk actions
+const ctxMenu = document.createElement('div');
+ctxMenu.className='ctxMenu';
+ctxMenu.innerHTML = `
+  <button data-act="move">Move…</button>
+  <button data-act="copy">Copy…</button>
+  <button data-act="delete" style="color:var(--danger)">Delete</button>
+  <hr style="border:none;border-top:1px solid var(--line);margin:6px 0">
+  <button data-act="strike">Strike/Unstrike</button>
+  <button data-act="hide">Hide/Unhide</button>
+  <hr style="border:none;border-top:1px solid var(--line);margin:6px 0">
+  <button data-act="makeModule">Make Module…</button>
+  <hr style="border:none;border-top:1px solid var(--line);margin:6px 0">
+  <button data-act="selectSession">Select all in this session</button>
+  <button data-act="clearSel">Clear selection</button>
+  <hr style="border:none;border-top:1px solid var(--line);margin:6px 0"/>
+  <button data-act="filterTypes">Filter by type…</button>
+  <button data-act="showAllTypes">Show all types</button>
+`;
+document.body.appendChild(ctxMenu);
+
+let ctxSession = null;
+let ctxPos = {x:0,y:0};
+function hideCtx(){ ctxMenu.style.display='none'; }
+function showCtx(x,y, sessionIdx){ ctxSession=sessionIdx; ctxPos={x,y}; ctxMenu.style.left=x+'px'; ctxMenu.style.top=y+'px'; ctxMenu.style.display='block'; }
+
+function showTypeFilterMenu(x,y){
+  const allTypes = Object.keys(TYPE_LABEL);
+  const btns = [
+    {label:'Show all types', onClick: ()=>{ activeTypes = new Set(allTypes); render(); status('Showing all types'); }}
+  ];
+  allTypes.forEach(t=>{
+    const lab = TYPE_LABEL[t] || t;
+    btns.push({label:`Only ${lab}`, onClick: ()=>{ activeTypes = new Set([t]); render(); status(`Showing only ${lab}`); }});
+  });
+  showMenuAt(x,y, btns);
+}
+
+// Always close any open menu on right-click, but don't block downstream handlers
+board.addEventListener('contextmenu', (e)=>{ hideCtx(); });
+board.addEventListener('click', ()=> hideCtx());
+
+// Right-click on event cards
+board.addEventListener('contextmenu', (e)=>{
+  const card = e.target.closest('.event');
+  if(!card) return; // only on cards
+  e.preventDefault();
+  const ev = events.find(x=> x.id===card.id);
+  if(!ev) return;
+  if(selectedSet.size===0) { selectedSet.add(ev.id); card.classList.add('selected'); }
+  log('card contextmenu', {id: ev.id, t: ev.t});
+  showCtx(e.clientX, e.clientY, ev.t|0);
+});
+
+// Right-click on modules (span is non-interactive; use rect hit-test)
+board.addEventListener('contextmenu', (e)=>{
+  if(!Array.isArray(window.__moduleRects) || !window.__moduleRects.length) return;
+  const br = board.getBoundingClientRect();
+  const px = e.clientX - br.left; // board-local X
+  const py = e.clientY - br.top;  // board-local Y
+  const hit = window.__moduleRects.find(r=> px>=r.left && px<=r.right && py>=r.top && py<=r.bottom);
+  if(!hit) return;
+  e.preventDefault(); e.stopPropagation();
+  log('module contextmenu', {label: hit.m.label, startWeek: hit.m.startWeek, endWeek: hit.m.endWeek});
+  showModCtx(e.clientX, e.clientY, hit.m);
+});
+
+// Right-click on empty lane/spine to paste entries directly into that session/channel
+board.addEventListener('contextmenu', (e)=>{
+  const lane = e.target.closest('.lane');
+  const rib = e.target.closest('.rib');
+  const spine = e.target.closest('.spine');
+  const card = e.target.closest('.event');
+  // ignore if clicked on a card; handled above
+  if(card) return;
+  if(!rib) return;
+  e.preventDefault(); e.stopPropagation();
+  const ribs = Array.from(board.querySelectorAll('.rib'));
+  const tIndex = ribs.indexOf(rib);
+  if(tIndex<0) return;
+  // if clicked on a lane, offer paste into that specific channel
+  if(lane){
+    const ch = lane.classList.contains('left') ? 'A' : 'B';
+    log('lane contextmenu', {tIndex, ch});
+    showLanePasteMenu(e.clientX, e.clientY, ch, tIndex);
+    return;
+  }
+  // if clicked on the spine, offer to paste into A or B
+  if(spine){
+    log('spine contextmenu', {tIndex});
+    showSpinePasteMenu(e.clientX, e.clientY, tIndex);
+    return;
+  }
+});
+
+// ===== Minimap: DOM + rendering + sync
+const mini = (()=>{
+  const el = document.createElement('div');
+  el.className = 'minimap';
+  el.innerHTML = `
+    <div class="title">Overview</div>
+    <div class="pane">
+      <div class="months"></div>
+      <div class="modules"></div>
+      <div class="ticks"></div>
+      <div class="dots"></div>
+      <div class="viewport"></div>
+    </div>
+    <div class="monthsOuter"></div>`;
+  document.body.appendChild(el);
+  return {
+    root: el,
+    pane: el.querySelector('.pane'),
+    months: el.querySelector('.months'),
+    modules: el.querySelector('.modules'),
+    monthsOuter: el.querySelector('.monthsOuter'),
+    ticks: el.querySelector('.ticks'),
+    dots: el.querySelector('.dots'),
+    viewport: el.querySelector('.viewport')
+  };
+})();
+
+let __miniScale = 1;
+function renderMinimap(){
+  try{
+    const ribs = Array.from(board.querySelectorAll('.rib'));
+    const paneH = mini.pane.clientHeight || 1;
+    const totalH = board.scrollHeight || 1;
+    __miniScale = paneH / totalH;
+    mini.ticks.innerHTML = '';
+    mini.months.innerHTML = '';
+    if(mini.monthsOuter) mini.monthsOuter.innerHTML = '';
+    if(mini.dots) mini.dots.innerHTML = '';
+    if(mini.modules) mini.modules.innerHTML = '';
+    // session ticks
+    ribs.forEach((rib)=>{
+      const y = Math.round(rib.offsetTop * __miniScale);
+      const d = document.createElement('div'); d.className='tick'; d.style.top=y+'px';
+      mini.ticks.appendChild(d);
+    });
+    // month markers using session dates
+    const fmt = new Intl.DateTimeFormat('en-US', {month:'short'});
+    let lastKey = '';
+    sessions.forEach((s,i)=>{
+      const d = new Date(s);
+      const key = d.getFullYear()+"-"+(d.getMonth()+1);
+      if(key!==lastKey){
+        lastKey = key;
+        const rib = ribs[i]; if(!rib) return;
+        const y = Math.round(rib.offsetTop * __miniScale);
+        const line = document.createElement('div'); line.className='month'; line.style.top=y+'px';
+        mini.months.append(line);
+        // render label outside pane for readability
+        if(mini.monthsOuter){
+          const labOut = document.createElement('div'); labOut.className='monthLabelOut'; labOut.style.top = (y + 24) + 'px'; // +24 to offset title height
+          labOut.textContent = fmt.format(d);
+          mini.monthsOuter.appendChild(labOut);
+        }
+      }
+    });
+
+    // per-session date labels outside (Month Day)
+    // attach a dedicated container next to monthsOuter to avoid mixing
+    if(!mini.sessionsOuter){
+      const so = document.createElement('div'); so.className='sessionsOuter'; mini.root.appendChild(so); mini.sessionsOuter = so;
+    }
+    mini.sessionsOuter.innerHTML='';
+    const fmtDay = new Intl.DateTimeFormat('en-US', {month:'short', day:'numeric'});
+    sessions.forEach((s,i)=>{
+      const rib = ribs[i]; if(!rib) return;
+      const y = Math.round(rib.offsetTop * __miniScale) + 24; // account for title
+      const lab = document.createElement('div'); lab.className='sessionLabelOut'; lab.style.top=y+'px'; lab.textContent = fmtDay.format(new Date(s));
+      mini.sessionsOuter.appendChild(lab);
+    });
+
+    // outside-left week labels and tiny ticks
+    if(!mini.weeksOuter){
+      const wo = document.createElement('div'); wo.className='weeksOuter'; mini.root.appendChild(wo); mini.weeksOuter = wo;
+    }
+    mini.weeksOuter.innerHTML='';
+    // remove old week ticks
+    mini.root.querySelectorAll('.weekTick').forEach(n=> n.remove());
+    const weekIdx = window.__sessionWeekIdx || {};
+    let lastW = null;
+    for(let i=0;i<sessions.length;i++){
+      const w = weekIdx[i];
+      if(w==null) continue;
+      if(w!==lastW){
+        lastW = w;
+        const rib = ribs[i]; if(!rib) continue;
+        const y = Math.round(rib.offsetTop * __miniScale) + 24; // account for title
+        const lab = document.createElement('div'); lab.className='weekLabelOut'; lab.style.top=y+'px'; lab.textContent = 'W'+w;
+        mini.weeksOuter.appendChild(lab);
+        const tick = document.createElement('div'); tick.className='weekTick'; tick.style.top = y+'px';
+        mini.root.appendChild(tick);
+      }
+    }
+
+    // event dots per lane (A/B), respect filters and hidden
+    const typeToVar = (t)=>{
+      const k = (t||'').toLowerCase();
+      const map = {
+        reading:'var(--type-reading)', assignment:'var(--type-assignment)', deadline:'var(--type-deadline)',
+        holiday:'var(--type-holiday)', task:'var(--type-task)', discussion:'var(--type-discussion)',
+        artifact:'var(--type-artifact)', video:'var(--type-video)', audio:'var(--type-audio)', observation:'var(--type-observation)'
+      };
+      return map[k] || 'var(--chip)';
+    };
+    const evs = events.filter(ev=> (!ev.hidden) && (!prefs.hideStruck || !ev.strike) && (!activeTypes || activeTypes.has(ev.type)));
+    // group events by session to stagger vertically within rib
+    const bySession = new Map();
+    evs.forEach(ev=>{ const arr = bySession.get(ev.t)||[]; arr.push(ev); bySession.set(ev.t, arr); });
+    bySession.forEach((arr, tIdx)=>{
+      const rib = ribs[tIdx]; if(!rib) return;
+      const baseY = Math.round(rib.offsetTop * __miniScale);
+      arr.slice(0,8).forEach((ev, j)=>{ // cap to avoid overdraw
+        const dot = document.createElement('div');
+        const isA = (String(ev.channel||'A').toUpperCase()==='A');
+        dot.className = 'dot ' + (isA?'dotA':'dotB');
+        dot.style.top = (baseY + Math.min(12, j*2)) + 'px';
+        dot.style.background = typeToVar(ev.type);
+        mini.dots.appendChild(dot);
+      });
+    });
+
+    // module mini-spans (approximate by sessions covering weeks range)
+    if(Array.isArray(modules) && modules.length){
+      const weekIdx = window.__sessionWeekIdx || {};
+      modules.forEach(m=>{
+        // find first/last session index within week range
+        let first = null, last = null;
+        for(let i=0;i<sessions.length;i++){
+          const w = weekIdx[i]|0;
+          if(first===null && w>= (m.startWeek|0)) first = i;
+          if(w<= (m.endWeek|0)) last = i;
+        }
+        // fallback by selection ids if provided
+        if((first==null || last==null) && Array.isArray(m.ids) && m.ids.length){
+          const sel = events.filter(e=> m.ids.includes(e.id)).map(e=> e.t|0);
+          if(sel.length){ first = Math.min(...sel); last = Math.max(...sel); }
+        }
+        if(first==null || last==null) return;
+        const y1 = Math.round((ribs[first]?.offsetTop||0) * __miniScale);
+        const y2 = Math.round((ribs[last]?.offsetTop||0) * __miniScale);
+        const el = document.createElement('div'); el.className='modMini';
+        el.style.top = y1 + 'px';
+        el.style.height = Math.max(6, y2 - y1 + 4) + 'px';
+        if(m.color) el.style.background = m.color; else el.style.background = 'var(--accent)';
+        mini.modules.appendChild(el);
+      });
+    }
+    updateMinimapViewport();
+  }catch(e){ err('renderMinimap error', e); }
+}
+
+function updateMinimapViewport(){
+  try{
+    const viewTop = stage.scrollTop||0;
+    const viewH = stage.clientHeight||1;
+    const contentH = board.scrollHeight||1;
+    const paneH = mini.pane.clientHeight||1;
+    const scale = paneH / contentH;
+    mini.viewport.style.top = Math.round(viewTop * scale) + 'px';
+    mini.viewport.style.height = Math.max(16, Math.round(viewH * scale)) + 'px';
+  }catch(e){ err('updateMinimapViewport error', e); }
+}
+
+// Click/drag navigation on minimap
+(()=>{
+  let dragging=false;
+  const toStage = (clientY)=>{
+    const rect = mini.pane.getBoundingClientRect();
+    const y = Math.min(rect.height, Math.max(0, clientY - rect.top));
+    const contentH = board.scrollHeight||1;
+    const targetTop = (y / (rect.height||1)) * contentH - (stage.clientHeight/2);
+    const top = Math.max(0, Math.min(contentH - stage.clientHeight, targetTop));
+    stage.scrollTo({top, behavior:'auto'});
+    updateMinimapViewport();
+  };
+  mini.pane.addEventListener('mousedown', (e)=>{ dragging=true; toStage(e.clientY); e.preventDefault(); });
+  window.addEventListener('mousemove', (e)=>{ if(!dragging) return; toStage(e.clientY); });
+  window.addEventListener('mouseup', ()=> dragging=false);
+})();
+
+// Sync viewport on scroll/resize
+stage.addEventListener('scroll', updateMinimapViewport, {passive:true});
+window.addEventListener('resize', ()=>{ renderMinimap(); });
+
+// UI wiring for minimap toggle and hide-struck
+function applyHideStruck(v){
+  document.body.classList.toggle('hide-struck', !!v);
+}
+function applyMiniVisible(v){
+  try{ mini.root.style.display = v? 'block':'none'; }catch{}
+}
+// Initialize controls after DOM present
+setTimeout(()=>{
+  const chk = document.getElementById('f_hideStruck');
+  const btn = document.getElementById('btnMiniToggle');
+  if(chk){ chk.checked = !!prefs.hideStruck; applyHideStruck(prefs.hideStruck);
+    chk.addEventListener('change', ()=>{ prefs.hideStruck = !!chk.checked; savePrefs(); applyHideStruck(prefs.hideStruck); render(); });
+  }
+  if(btn){ applyMiniVisible(prefs.miniVisible); btn.textContent = prefs.miniVisible? 'Hide Overview':'Show Overview';
+    btn.addEventListener('click', ()=>{ prefs.miniVisible = !prefs.miniVisible; savePrefs(); applyMiniVisible(prefs.miniVisible); btn.textContent = prefs.miniVisible? 'Hide Overview':'Show Overview'; });
+  }
+}, 0);
+
+ctxMenu.addEventListener('click', (e)=>{
+  const btn = e.target.closest('button'); if(!btn) return;
+  const act = btn.dataset.act; hideCtx();
+  if(act==='clearSel'){ selectedSet.clear(); render(); return; }
+  if(act==='filterTypes'){ showTypeFilterMenu(ctxPos.x+8, ctxPos.y+8); return; }
+  if(act==='showAllTypes'){ activeTypes = new Set(Object.keys(TYPE_LABEL)); render(); status('Showing all types'); return; }
+  if(act==='selectSession'){
+    const ids = events.filter(x=> (x.t|0)=== (ctxSession|0)).map(x=> x.id);
+    ids.forEach(id=> selectedSet.add(id)); render(); return;
+  }
+  if(selectedSet.size===0) return;
+  if(act==='delete'){
+    if(!confirm(`Delete ${selectedSet.size} item(s)?`)) return;
+    events = events.filter(x=> !selectedSet.has(x.id)); selectedSet.clear(); saveLS(); render(); status('Deleted'); return;
+  }
+  if(act==='makeModule'){
+    // Compute min/max week across selected events
+    const chosen = events.filter(x=> selectedSet.has(x.id));
+    if(chosen.length===0){ status('Select items first'); return; }
+    const weeksSel = chosen
+      .map(x=> (window.__sessionWeekIdx && window.__sessionWeekIdx[x.t])|0)
+      .filter(w=> w>0);
+    if(weeksSel.length===0){ status('Could not determine weeks for selection'); return; }
+    const minW = Math.min(...weeksSel);
+    const maxW = Math.max(...weeksSel);
+    const label = prompt('Module label', 'Module');
+    if(label===null) return;
+    const ids = chosen.map(x=> x.id);
+    // Derive side from selected items (prefer unanimous; else first)
+    const sides = chosen.map(x=> (x.channel||'').toUpperCase()).filter(Boolean);
+    const side = sides.length? (sides.every(s=> s===sides[0])? sides[0] : sides[0]) : '';
+    // Auto color if none: rotate a small palette by existing count
+    const palette = ['#0ea5e9','#a78bfa','#22c55e','#f59e0b','#ef4444','#14b8a6'];
+    const autoColor = palette[modules.length % palette.length];
+    modules.push({ label: (label||'').trim() || 'Module', startWeek: minW, endWeek: maxW, ids, side, color: autoColor });
+    saveLS(); render(); status(`Module created: ${label||'Module'} (${minW}–${maxW})`); return;
+  }
+  if(act==='strike' || act==='hide'){
+    if(selectedSet.size===0) return;
+    events.forEach(x=>{ if(selectedSet.has(x.id)){
+      if(act==='strike') x.strike = !x.strike; else x.hidden = !x.hidden;
+    }});
+    saveLS(); render(); status(act==='strike'?'Strike toggled':'Hide toggled'); return;
+  }
+  const ask = prompt(`${act==='move'?'Move to session':'Copy to session'} (1-${sessions.length})`, String((ctxSession|0)+1));
+  if(!ask) return; const n = (+ask|0)-1; if(!(n>=0 && n<sessions.length)) { status('Invalid session'); return; }
+  if(act==='move'){
+    events.forEach(x=>{ if(selectedSet.has(x.id)) x.t = n; }); saveLS(); render(); status('Moved');
+  }else if(act==='copy'){
+    const clones = events.filter(x=> selectedSet.has(x.id)).map(x=> ({...x, id:rand(), t:n}));
+    events.push(...clones); saveLS(); render(); status('Copied');
+  }
+});
+
+function openInspector(id){
+  selectedId = id; const ev = events.find(x=>x.id===id); if(!ev) return;
+  inspector.style.display='block';
+  v('i_title').value = ev.title||'';
+  v('i_authors').value = (ev.authors||[]).join('; ');
+  v('i_url').value = ev.url||''; validateURL();
+  v('i_linkLabel').value = ev.link_label||'';
+  v('i_type').value = ev.type||'reading';
+  v('i_arc').value = ev.arc||'';
+  v('i_tags').value = (ev.tags||[]).join(', ');
+  v('i_note').value = ev.note||'';
+  g('i_imgStatus').textContent = ev.img? 'Image attached' : 'None';
+  g('i_status').textContent = `Session ${ev.t+1} • Channel ${ev.channel}`;
+  // Populate move controls
+  const sesInp = g('i_session');
+  const chSel = g('i_channel');
+  const wkSel = g('i_week');
+  chSel.value = ev.channel || 'A';
+  sesInp.min = '1'; sesInp.max = String(Math.max(1, sessions.length)); sesInp.value = String((ev.t|0)+1);
+  // Build week options
+  while(wkSel.firstChild) wkSel.removeChild(wkSel.firstChild);
+  const tueStarts = computeTuesdayStarts(sessions);
+  const realWeeks = Math.max(0, tueStarts.length - 1);
+  for(let w=1; w<=Math.max(1, realWeeks); w++){
+    const opt = document.createElement('option'); opt.value=String(w); opt.textContent = `Week ${w}`;
+    wkSel.appendChild(opt);
+  }
+  try{ wkSel.value = String(weekIndexForT(ev.t)); }catch{}
+}
+
+function closeInspector(){ inspector.style.display='none'; selectedId=null; }
+
+// quickLink removed from card UI. Keep quickImage for Inspector usage.
+function quickImage(id){
+  const ev=events.find(x=>x.id===id); if(!ev) return;
+  const inp=g('i_imgFile');
+  inp.onchange = ()=>{
+    const f=inp.files[0]; if(!f) return;
+    fileToDataURL(f,(url)=>{ ev.img=url; saveLS(); render(); if(selectedId===id) g('i_imgStatus').textContent='Image attached'; status('Image added'); });
+  };
+  inp.click();
+}
+
+// Inspector wiring
+['i_title','i_authors','i_arc','i_tags','i_note','i_linkLabel'].forEach(k=> g(k).addEventListener('input', commitInspector));
+g('i_type').addEventListener('change', commitInspector);
+g('i_url').addEventListener('input', ()=>{ validateURL(); commitInspector(); });
+g('i_url').addEventListener('blur', ()=>{ commitInspector(); });
+g('i_imgPick').onclick = ()=>{ if(!selectedId) return; quickImage(selectedId); };
+g('i_imgURLBtn').onclick = ()=>{ if(!selectedId) return; const url = prompt('Image URL'); if(url==null) return; const ev=events.find(x=>x.id===selectedId); const val=(url||'').trim(); if(!val){ status('No URL provided'); return; } try{ const u=new URL(normalizeURL(val)); ev.img = u.href; saveLS(); render(); if(selectedId) g('i_imgStatus').textContent='Image URL set'; status('Image URL set'); }catch{ status('Invalid image URL'); } };
+g('i_imgClear').onclick = ()=>{ if(!selectedId) return; const ev=events.find(x=>x.id===selectedId); ev.img=''; saveLS(); render(); g('i_imgStatus').textContent='None'; };
+g('i_delete').onclick = ()=>{ if(!selectedId) return; events = events.filter(x=>x.id!==selectedId); saveLS(); render(); closeInspector(); status('Deleted'); };
+g('i_close').onclick = closeInspector;
+
+// Move helpers
+function appendOrderFor(channel, t){
+  const laneList = events.filter(x=> (x.t|0)===(t|0) && (x.channel||'')===channel)
+    .sort((a,b)=>{
+      const ao = Number.isFinite(+a.order)?(+a.order):Infinity;
+      const bo = Number.isFinite(+b.order)?(+b.order):Infinity;
+      if(ao!==bo) return ao-bo;
+      return TYPE_ORDER.indexOf((a.type||'reading')) - TYPE_ORDER.indexOf((b.type||'reading'));
+    });
+  if(!laneList.length) return 0;
+  const last = laneList[laneList.length-1];
+  return Number.isFinite(+last.order)? (+last.order + 1) : laneList.length;
+}
+function moveSelectedToSessionChannel(){
+  if(!selectedId) return; const ev = events.find(x=>x.id===selectedId); if(!ev) return;
+  const sesInp = g('i_session'); const chSel = g('i_channel');
+  let t = (parseInt(sesInp.value,10)||1) - 1; t = Math.max(0, Math.min(sessions.length-1, t));
+  const ch = (chSel.value||'A').toUpperCase()==='B' ? 'B' : 'A';
+  ev.channel = ch; ev.t = t; ev.order = appendOrderFor(ch, t);
+  saveLS(); render(); openInspector(ev.id); status(`Moved to Session ${t+1} • Channel ${ch}`);
+}
+function sessionIndicesForWeek(weekNum){
+  const tues = computeTuesdayStarts(sessions); const realWeeks = Math.max(0, tues.length - 1);
+  if(realWeeks===0) return [];
+  const w = Math.max(1, Math.min(realWeeks, weekNum|0));
+  const startDate = tues[w-1]; const endNextDate = w < realWeeks ? tues[w] : tues[realWeeks];
+  const idxs = [];
+  sessions.forEach((s,i)=>{ const d=new Date(s); if(d>=startDate && d<endNextDate) idxs.push(i); });
+  return idxs;
+}
+function moveSelectedToWeek(){
+  if(!selectedId) return; const ev = events.find(x=>x.id===selectedId); if(!ev) return;
+  const wkSel = g('i_week'); const chSel = g('i_channel');
+  const w = parseInt(wkSel.value,10)||1;
+  const idxs = sessionIndicesForWeek(w);
+  if(!idxs.length){ status('No sessions in selected week'); return; }
+  const t = idxs[0]; const ch = (chSel.value||'A').toUpperCase()==='B' ? 'B' : 'A';
+  ev.channel = ch; ev.t = t; ev.order = appendOrderFor(ch, t);
+  saveLS(); render(); openInspector(ev.id); status(`Moved to Week ${w} • Session ${t+1} • Channel ${ch}`);
+}
+g('i_moveApply').onclick = moveSelectedToSessionChannel;
+g('i_moveToWeek').onclick = moveSelectedToWeek;
+
+// Paste JSON panel wiring
+g('i_pasteToggle').onclick = ()=>{ const p=g('i_pastePanel'); p.style.display = (p.style.display==='none'||!p.style.display)? 'block':'none'; };
+g('i_pasteCancel').onclick = ()=>{ g('i_pastePanel').style.display='none'; };
+g('i_pasteApply').onclick = ()=>{
+  if(!selectedId) { status('Open an event card first'); return; }
+  const txt = g('i_pasteArea').value.trim(); if(!txt){ status('Paste JSON first'); return; }
+  let obj=null; try{ obj = JSON.parse(txt); }catch{ status('Invalid JSON'); return; }
+  const ev = events.find(x=>x.id===selectedId); if(!ev) return;
+  // Map common fields from canonical and alternate schemas
+  const coerceArr = (v)=> Array.isArray(v)? v : (typeof v==='string'? v.split(/;|,/).map(s=>s.trim()).filter(Boolean) : []);
+  const imgField = obj.img || obj.image || obj.image_url || obj.thumbnail || '';
+  const mapped = {
+    title: (obj.title!=null? obj.title : (obj.label!=null? obj.label : ev.title||'')),
+    authors: coerceArr(obj.authors!=null? obj.authors : ev.authors||[]),
+    url: (obj.url!=null? obj.url : (obj.link!=null? obj.link : (ev.url||''))),
+    link_label: (obj.link_label!=null? obj.link_label : (ev.link_label||'')),
+    note: (obj.note!=null? obj.note : (obj.desc!=null? obj.desc : (ev.note||''))),
+    tags: coerceArr(obj.tags!=null? obj.tags : ev.tags||[]),
+    arc: (obj.arc!=null? obj.arc : (ev.arc||'')),
+    img: (imgField!=null? imgField : (ev.img||'')),
+    type: (obj.type||ev.type||'reading'),
+    channel: (obj.channel||ev.channel||'A'),
+    t: (Number.isFinite(+obj.t)? (+obj.t|0) : (ev.t|0))
+  };
+  // Apply to current event (keep current id to avoid collisions)
+  ev.title=mapped.title;
+  ev.authors=mapped.authors;
+  ev.url=normalizeURL((mapped.url||'').trim());
+  ev.link_label=(mapped.link_label||'').trim();
+  ev.note=(mapped.note||'').trim();
+  ev.tags=mapped.tags;
+  ev.arc=(mapped.arc||'').trim();
+  ev.img=(mapped.img||'').trim();
+  ev.type=(mapped.type||'reading');
+  ev.channel=(mapped.channel||'A');
+  ev.t=(mapped.t|0);
+  saveLS(); render(); g('i_pastePanel').style.display='none'; status('Pasted JSON applied');
+};
+
+function commitInspector(){ if(!selectedId) return; const ev = events.find(x=>x.id===selectedId); if(!ev) return;
+  ev.title = v('i_title').value.trim();
+  ev.authors = v('i_authors').value.split(/;|,/).map(s=>s.trim()).filter(Boolean);
+  ev.url = normalizeURL(v('i_url').value.trim());
+  ev.link_label = v('i_linkLabel').value.trim();
+  ev.type = v('i_type').value;
+  ev.arc = v('i_arc').value.trim();
+  ev.tags = v('i_tags').value.split(/;|,/).map(s=>s.trim()).filter(Boolean);
+  ev.note = v('i_note').value.trim();
+  saveLS(); render();
+}
+
+function validateURL(){ const el=g('i_url'); const st=g('i_status'); const val=el.value.trim(); if(!val){ st.textContent='No link'; st.className='muted'; return; }
+  try{ const n=normalizeURL(val); new URL(n); st.textContent='Valid link'; st.className='valid'; }catch{ st.textContent='Invalid URL'; st.className='invalid'; }
+}
+function normalizeURL(u){ if(!u) return ''; if(/^https?:\/\//i.test(u)) return u; return 'https://' + u; }
+function prettyLinkLabel(u){ if(!u) return 'link'; try{ const url = new URL(normalizeURL(u)); const last = url.pathname.split('/').filter(Boolean).pop()||''; const name = decodeURIComponent(last).replace(/[-_]/g,' ').trim(); return name || url.hostname.replace(/^www\./,''); }catch{return 'link'} }
+
+// Core helpers
+function esc(s){ return (s==null?'':String(s)).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c])) }
+function h(tag, cls, txt){ const el=document.createElement(tag); if(cls) el.className=cls; if(txt!=null) el.textContent=txt; return el; }
+function rand(){ return Math.random().toString(36).slice(2,10) }
+function status(msg){ statusMsg.textContent=msg; clearTimeout(status._t); status._t=setTimeout(()=> statusMsg.textContent=' ', 1600); }
+function fileToDataURL(file, cb){ const r=new FileReader(); r.onload = ()=> cb(r.result); r.readAsDataURL(file); }
+function g(id){ return document.getElementById(id) }
+function v(id){ return g(id) }
+function ics(d){ return d.toISOString().replace(/[-:]/g,'').replace(/\.\d{3}Z/,'Z') }
+function dl(name, blob){ const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href), 1000); }
+
+// Actions
+byId('addA').onclick=()=> addEvent('A', 0);
+byId('addB').onclick=()=> addEvent('B', 0);
+byId('themeSel').onchange=(e)=>{ const v=e.target.value; theme=v; applyTheme(v); saveLS(); };
+byId('btnExport').onclick=()=>{ g('exportDlg').showModal(); };
+byId('btnExportICS').onclick=()=>{ const lines=['BEGIN:VCALENDAR','VERSION:2.0']; sessions.forEach((s,i)=>{ const d=new Date(s); lines.push('BEGIN:VEVENT'); lines.push('UID:'+rand()); lines.push('DTSTART:'+ics(d)); lines.push('DTEND:'+ics(new Date(d.getTime()+75*60000))); lines.push('SUMMARY:Session '+(i+1)); lines.push('END:VEVENT'); }); lines.push('END:VCALENDAR'); dl('sessions.ics', new Blob([lines.join('\n')], {type:'text/calendar'})); };
+byId('btnExportMD').onclick=()=>{ exportMD({side:'both'}); };
+byId('btnOpenPrint').onclick=()=>{ window.open('time-rib-print.html','_blank'); };
+byId('btnImport').onclick=()=> byId('fileInput').click();
+byId('fileInput').onchange=async (e)=>{ await importFiles(e.target.files) };
+
+// Export dialog behavior
+(()=>{
+  const dlg=g('exportDlg');
+  g('expOK').onclick=(e)=>{
+    e.preventDefault();
+    const fmt=[...dlg.querySelectorAll('input[name="fmt"]')].find(r=>r.checked).value;
+    const side=[...dlg.querySelectorAll('input[name="side"]')].find(r=>r.checked).value; 
+    const from=g('expFrom').value? new Date(g('expFrom').value):null;
+    const to=g('expTo').value? new Date(g('expTo').value):null;
+    if(fmt==='json') exportJSON({side,from,to}); else exportPDF({side,from,to});
+    dlg.close();
+  };
+  g('expCancel').onclick=(e)=>{ e.preventDefault(); dlg.close(); };
+})();
+
+function exportJSON({side,from,to}){
+  const filt = filterData({side,from,to});
+  const outEvents = filt.events.map(e=> ({...e, week: weekIndexForT(e.t)}));
+  const meta = { exported_at: new Date().toISOString(), side, date_range:{from: g('expFrom').value||null, to: g('expTo').value||null}, theme, version:'spine_ribs_v5' };
+  const payload = { sessions: filt.sessions, events: outEvents, modules, weeks, calendar, meta };
+  const blob=new Blob([JSON.stringify(payload,null,2)], {type:'application/json'});
+  dl(`spine_ribs_${side||'both'}.json`, blob);
+}
+function exportPDF({side,from,to}){
+  const cls = side==='A'?'onlyA':(side==='B'?'onlyB':'');
+  document.body.classList.remove('onlyA','onlyB'); if(cls) document.body.classList.add(cls);
+  const keep = new Set(rangeByDate({from,to}));
+  document.querySelectorAll('.rib').forEach((rib,i)=>{ if(keep.size && !keep.has(i)) rib.classList.add('hide'); });
+  window.print();
+  document.body.classList.remove('onlyA','onlyB');
+  document.querySelectorAll('.rib.hide').forEach(r=> r.classList.remove('hide'));
+}
+function filterData({side,from,to}){
+  const idxKeep = new Set(rangeByDate({from,to}));
+  const keepEv = (e)=> (side==='both' || !side ? true : e.channel===side) && (!idxKeep.size || idxKeep.has(e.t));
+  const outEv = events.filter(keepEv);
+  const outSess = sessions.filter((_,i)=> !idxKeep.size || idxKeep.has(i));
+  return { sessions: outSess, events: outEv };
+}
+function rangeByDate({from,to}){
+  if(!from && !to) return sessions.map((_,i)=>i);
+  const res=[]; for(let i=0;i<sessions.length;i++){ const d=new Date(sessions[i]); if((!from || d>=from) && (!to || d<=to)) res.push(i); } return res;
+}
+
+// Sessions side panel
+byId('useSessions').onclick=()=>{ const lines = byId('sessionsTxt').value.split(/\n+/).map(s=>s.trim()).filter(Boolean); if(!lines.length){ status('Paste sessions first'); return; } sessions = lines.map(x=> new Date(x).toISOString()); saveLS(); render(); };
+byId('useWeeks').onclick=()=>{
+  const lines = byId('weeksTxt').value.split(/\n+/).map(s=>s.trim()).filter(Boolean);
+  weeks = [];
+  for(const line of lines){ const m=line.match(/^(\d+)\s*:\s*(.+)$/); if(m){ weeks.push({index:+m[1], label:m[2]}); } }
+  saveLS(); render(); status('Week titles applied');
+};
+byId('clearWeeks').onclick=()=>{ weeks=[]; saveLS(); render(); status('Week titles cleared'); };
+// Calendar handlers
+function parseCalendarTextarea(){
+  const lines = byId('calendarTxt').value.split(/\n+/).map(s=>s.trim()).filter(Boolean);
+  const out=[]; for(const line of lines){ const m=line.match(/^(TBD|\d{4}-\d{2}-\d{2}T\d{2}:\d{2})\s*:\s*(.+)$/); if(m){ out.push({date:m[1], label:m[2]}); } }
+  return out;
+}
+byId('useCalendar').onclick=()=>{ calendar = parseCalendarTextarea(); saveLS(); render(); status('Calendar applied'); };
+byId('clearCalendar').onclick=()=>{ calendar=[]; saveLS(); render(); status('Calendar cleared'); };
+byId('seedCalendar').onclick=()=>{
+  calendar = [
+    {date:'2025-08-18T00:00', label:'First day of classes'},
+    {date:'2025-09-01T00:00', label:'Labor Day holiday'},
+    {date:'2025-10-06T00:00', label:'Fall break start'},
+    {date:'2025-10-07T00:00', label:'Fall break end'},
+    {date:'TBD', label:'Withdrawal deadline (usually late October)'},
+    {date:'2025-11-27T00:00', label:'Thanksgiving break start'},
+    {date:'2025-11-28T00:00', label:'Thanksgiving break end'},
+    {date:'2025-12-01T00:00', label:'Last instructional class day start'},
+    {date:'2025-12-02T00:00', label:'Last instructional class day end'},
+    {date:'2025-12-03T00:00', label:'Reading period'},
+    {date:'2025-12-04T00:00', label:'Reading period'},
+    {date:'2025-12-09T00:00', label:'Reading period'},
+    {date:'2025-12-04T00:00', label:'Final exams start'},
+    {date:'2025-12-11T00:00', label:'Final exams end'},
+    {date:'2025-12-11T00:00', label:'End of term'},
+    {date:'2025-12-15T00:00', label:'Grade submission deadline'},
+    {date:'2025-12-16T00:00', label:'Final grades available'},
+    {date:'2025-12-11T00:00', label:'Commencement start'},
+    {date:'2025-12-13T00:00', label:'Commencement end'}
+  ];
+  // Reflect in textarea
+  byId('calendarTxt').value = calendar.map(c=> `${c.date}: ${c.label}`).join('\n');
+  saveLS(); render(); status('Calendar seeded');
+};
+byId('add24').onclick=()=>{ if(!sessions.length) sessions.push(new Date().toISOString()); const last=new Date(sessions[sessions.length-1]); for(let i=0;i<24;i++){ const d=new Date(last.getTime()+ (i? 2:0)*24*3600*1000); sessions.push(d.toISOString()); } saveLS(); render(); };
+byId('addAllA').onclick=()=>{ sessions.forEach((_,i)=> events.push(seedEvt('A', i))); saveLS(); render(); };
+byId('addAllB').onclick=()=>{ sessions.forEach((_,i)=> events.push(seedEvt('B', i))); saveLS(); render(); };
+
+function seedEvt(channel,t){ return { id:rand(), channel, t, type: byId('typeSel').value, title:`${TYPE_LABEL[byId('typeSel').value]} ${t+1}`, authors:[], url:'', link_label:'', note:'', tags:[], arc:'', img:'' } }
+function addEvent(channel, tIndex=0){ const ev = seedEvt(channel, tIndex); events.push(ev); saveLS(); render(); status(`Added to ${channel} • Session ${tIndex+1}`); }
+
+// Import (JSON/CSV)
+async function importFiles(files){
+  for(const f of files){
+    const text = await f.text();
+    let parsed=null; try{ parsed=JSON.parse(text); }catch{}
+    if(parsed){
+      if(Array.isArray(parsed.sessions)) sessions = parsed.sessions.map(x=> new Date(x).toISOString());
+      // Accept both canonical and alternate event schemas (label/desc/link)
+      if(Array.isArray(parsed.events)) events = parsed.events.map(e=> ({
+        id: e.id || rand(),
+        channel: e.channel || 'A',
+        t: +e.t || 0,
+        type: e.type || 'reading',
+        title: (e.title != null ? e.title : (e.label != null ? e.label : '')),
+        authors: e.authors || [],
+        url: (e.url != null ? e.url : (e.link != null ? e.link : '')),
+        link_label: e.link_label || '',
+        note: (e.note != null ? e.note : (e.desc != null ? e.desc : '')),
+        tags: e.tags || [],
+        arc: e.arc || '',
+        img: e.img || ''
+      }));
+      if(Array.isArray(parsed.modules)) modules = parsed.modules.map(m=> ({ id:m.id||rand(), label:m.label||'Module', startWeek: (m.startWeek|0)||1, endWeek: (m.endWeek|0)||((m.startWeek|0)||1) }));
+      // Normalize week indices: if min index is 0, shift all indices by +1 (0-based -> 1-based)
+      if(Array.isArray(parsed.weeks)){
+        const rawWeeks = parsed.weeks.map(w=> ({ index:(w.index|0), label:w.label||'' })).filter(w=> w.label);
+        const minIdx = rawWeeks.length ? Math.min(...rawWeeks.map(w=> w.index)) : 1;
+        const shift = (minIdx === 0) ? 1 : 0;
+        weeks = rawWeeks.map(w=> ({ index: w.index + shift, label: w.label }));
+      }
+      if(Array.isArray(parsed.calendar)) calendar = parsed.calendar.map(c=> ({ date: c.date || 'TBD', label: c.label||'' })).filter(c=> c.label);
+      if(parsed.theme) { theme = (parsed.theme === 'default' ? 'classic' : parsed.theme); applyTheme(theme); }
+      status(`Imported ${f.name}`); continue;
+    }
+    if(/,/.test(text)){
+      const rows = text.split(/\r?\n/).filter(Boolean).map(r=> r.split(',').map(c=> c.trim()));
+      const [hdr,...data] = rows; const idx = (k)=> hdr.indexOf(k);
+      for(const r of data){
+        events.push({ id:rand(), t: +r[idx('t')]||0, channel:(r[idx('channel')]||'A').toUpperCase(), type:(r[idx('type')]||'reading'), title:r[idx('title')]||'', authors:(r[idx('authors')]||'').split(/;|,/).map(s=>s.trim()).filter(Boolean), url:r[idx('url')]||'', link_label:r[idx('link_label')]||'', note:r[idx('note')]||'', tags:(r[idx('tags')]||'').split(/;|,/).filter(Boolean), arc:r[idx('arc')]||'', img:r[idx('img')]||'' });
+      }
+      status(`Imported CSV ${f.name}`); continue;
+    }
+  }
+  saveLS(); render();
+}
+
+function byId(id){ return document.getElementById(id) }
+
+// boot
+// Helper: map Y to nearest week index using rib positions
+function weekIndexFromY(y, ribEls, sessions){
+  if(!Array.isArray(ribEls) || !ribEls.length) return 1;
+  let bestIdx = 0; let bestDist = Infinity;
+  for(let i=0;i<ribEls.length;i++){
+    const el = ribEls[i]; if(!el) continue;
+    const top = el.offsetTop; const mid = top + el.offsetHeight/2;
+    const d = Math.abs(mid - y); if(d < bestDist){ bestDist = d; bestIdx = i; }
+  }
+  const wk = (window.__sessionWeekIdx && window.__sessionWeekIdx[bestIdx]) || 1;
+  return wk|0 || 1;
+}
+
+// Helper: show module context menu (Add / Edit / Delete)
+function showModCtx(x, y, m){
+  document.querySelectorAll('.modCtx').forEach(n=> n.remove());
+  const menu = document.createElement('div');
+  menu.className = 'modCtx';
+  menu.style.left = x + 'px';
+  menu.style.top = y + 'px';
+
+  const addBtn = document.createElement('button');
+  addBtn.textContent = 'Add Module';
+  addBtn.onclick = () => {
+    const label = prompt('New module label', 'Module');
+    if(label===null) return;
+    const sw = (m && m.startWeek)|0 || 1;
+    const ew = (m && m.endWeek)|0 || sw;
+    modules.push({ label: (label||'').trim() || 'Module', startWeek: sw, endWeek: ew });
+    saveLS(); menu.remove(); render();
+  };
+
+  const editBtn = document.createElement('button');
+  editBtn.textContent = 'Edit Label…';
+  editBtn.onclick = () => {
+    const val = prompt('Module label', m.label||'');
+    if(val===null) return; m.label = (val||'').trim(); saveLS(); menu.remove(); render();
+  };
+
+  const delBtn = document.createElement('button');
+  delBtn.textContent = 'Delete Module';
+  delBtn.onclick = () => {
+    if(!confirm('Delete this module?')) return;
+    const idx = modules.indexOf(m); if(idx>=0) modules.splice(idx,1);
+    saveLS(); menu.remove(); render();
+  };
+
+  menu.append(addBtn, editBtn, delBtn);
+  document.body.appendChild(menu);
+
+  const close = (ev)=>{ if(!menu.contains(ev.target)) { menu.remove(); window.removeEventListener('mousedown', close, true); window.removeEventListener('contextmenu', close, true); window.removeEventListener('keydown', onKey, true);} };
+  const onKey = (ev)=>{ if(ev.key==='Escape'){ menu.remove(); window.removeEventListener('mousedown', close, true); window.removeEventListener('contextmenu', close, true); window.removeEventListener('keydown', onKey, true);} };
+  setTimeout(()=>{
+    window.addEventListener('mousedown', close, true);
+    window.addEventListener('contextmenu', close, true);
+    window.addEventListener('keydown', onKey, true);
+  },0);
+}
+
+// End helpers
+// Side panel toggle (show/hide only, persisted)
+(()=>{
+  const sideEl = document.querySelector('.side');
+  const toggleBtn = byId('sideToggle');
+  if(!sideEl || !toggleBtn) return;
+
+  const LS_KEY = 'spine_ribs_v5_side';
+  const load = ()=>{ try{ return JSON.parse(localStorage.getItem(LS_KEY)||'null')||{} }catch{ return {} } };
+  const save = (st)=>{ localStorage.setItem(LS_KEY, JSON.stringify(st)); };
+  const state = Object.assign({ hidden:false }, load());
+
+  function apply(){
+    sideEl.classList.toggle('hidden', !!state.hidden);
+    toggleBtn.textContent = state.hidden? 'Show Panel':'Hide Panel';
+  }
+  function setHidden(h){ state.hidden = !!h; apply(); save(state); }
+
+  toggleBtn.addEventListener('click', ()=> setHidden(!state.hidden));
+  apply();
+})();
+
+render();
+</script>
+</body>
+</html>
